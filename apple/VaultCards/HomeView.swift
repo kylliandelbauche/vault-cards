@@ -86,13 +86,11 @@ struct HomeView: View {
                 }
             }
             #if os(iOS)
-            .safeAreaInset(edge: .bottom) {
-                if day.total > 0 {
-                    StartButton(today: day.today, action: start)
-                        .padding(.horizontal)
-                        .padding(.bottom, 8)
-                }
-            }
+            .modifier(BottomBar(visible: day.total > 0) {
+                StartButton(today: day.today, action: start)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+            })
             #endif
             .refreshable { await sync.sync(context) }
             .navigationTitle("Vault Cards")
@@ -143,12 +141,19 @@ private struct TodayCard<Footer: View>: View {
     let day: DayCounts
     let now: Millis
     @ViewBuilder let footer: () -> Footer
+    /// Le grand chiffre suit la taille de texte choisie dans Réglages (Dynamic Type), comme le reste de l'écran.
+    @ScaledMetric(relativeTo: .largeTitle) private var bigSize: CGFloat = 52
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if day.today > 0 {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(day.today)").font(.system(size: 52, weight: .bold, design: .rounded)).monospacedDigit()
+                // Grandes tailles d'accessibilité : le libellé passe sous le chiffre au lieu de se couper.
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                layout {
+                    Text("\(day.today)").font(.system(size: bigSize, weight: .bold, design: .rounded)).monospacedDigit()
                     Text("\(day.today > 1 ? "cartes" : "carte") à revoir aujourd'hui").font(.title3.weight(.semibold))
                 }
                 .accessibilityElement(children: .combine)
@@ -160,12 +165,21 @@ private struct TodayCard<Footer: View>: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: 0) {
-                Counter(value: day.due, label: "À revoir", color: .orange)
-                Divider().frame(height: 36)
-                Counter(value: day.fresh, label: "Nouvelles", color: .blue)
-                Divider().frame(height: 36)
-                Counter(value: day.mastered, label: "Maîtrisées", color: .green)
+            if typeSize.isAccessibilitySize {
+                // Trois colonnes ne tiennent plus : une ligne par compteur, libellé à gauche et chiffre à droite.
+                VStack(spacing: 10) {
+                    Counter(value: day.due, label: "À revoir", color: .orange, stacked: true)
+                    Counter(value: day.fresh, label: "Nouvelles", color: .blue, stacked: true)
+                    Counter(value: day.mastered, label: "Maîtrisées", color: .green, stacked: true)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    Counter(value: day.due, label: "À revoir", color: .orange)
+                    Divider().frame(height: 36)
+                    Counter(value: day.fresh, label: "Nouvelles", color: .blue)
+                    Divider().frame(height: 36)
+                    Counter(value: day.mastered, label: "Maîtrisées", color: .green)
+                }
             }
             footer()
         }
@@ -180,16 +194,30 @@ private struct Counter: View {
     let value: Int
     let label: String
     let color: Color
+    var stacked = false
 
     var body: some View {
-        VStack(spacing: 2) {
-            Text("\(value)").font(.title2.bold()).monospacedDigit()
-            HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(label).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        let dot = Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+        Group {
+            if stacked {
+                HStack(spacing: 8) {
+                    dot
+                    Text(label).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text("\(value)").bold().monospacedDigit()
+                }
+                .font(.title3)
+            } else {
+                VStack(spacing: 2) {
+                    Text("\(value)").font(.title2.bold()).monospacedDigit()
+                    HStack(spacing: 6) {
+                        dot
+                        Text(label).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
         }
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }
@@ -200,11 +228,18 @@ private struct StartButton: View {
     let action: () -> Void
 
     var body: some View {
-        let label = Label(today > 0 ? "Commencer à étudier" : "Réviser à nouveau",
-                          systemImage: today > 0 ? "play.fill" : "arrow.counterclockwise")
+        let icon = today > 0 ? "play.fill" : "arrow.counterclockwise"
+        let label = Label(today > 0 ? "Commencer à étudier" : "Réviser à nouveau", systemImage: icon)
         Button(action: action) {
             #if os(iOS)
-            label.frame(maxWidth: .infinity, minHeight: 34)
+            // Toujours sur une ligne : aux grandes tailles de texte, un libellé court remplace le long, plutôt
+            // qu'un bouton sur deux lignes qui mange l'écran.
+            ViewThatFits(in: .horizontal) {
+                label.lineLimit(1)
+                Label(today > 0 ? "Étudier" : "Réviser", systemImage: icon).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .accessibilityLabel(today > 0 ? "Commencer à étudier" : "Réviser à nouveau")
             #else
             label.padding(.horizontal, 6)
             #endif
@@ -266,6 +301,7 @@ private struct TagGrid<Destination: View>: View {
     let tags: [TagCount]
     let study: (String) -> Void
     @ViewBuilder let destination: () -> Destination
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static var limit: Int { 6 }
 
@@ -277,14 +313,21 @@ private struct TagGrid<Destination: View>: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Mes tags").font(.title3.bold()).foregroundStyle(.primary)
                     Spacer()
-                    Text(tags.count > Self.limit ? "Tout voir (\(tags.count))" : "Tout voir")
+                    Text(tags.count > Self.limit && !typeSize.isAccessibilitySize ? "Tout voir (\(tags.count))" : "Tout voir")
+                        .lineLimit(1)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                 }
                 .foregroundStyle(.secondary)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            .accessibilityLabel("Tous les tags")
+            .accessibilityValue("\(tags.count)")
+            // Grandes tailles de texte : une tuile par ligne, pour lire le nom du tag en entier.
+            let columns = typeSize.isAccessibilitySize
+                ? [GridItem(.flexible())]
+                : [GridItem(.adaptive(minimum: 150), spacing: 10)]
+            LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(tags.prefix(Self.limit), id: \.name) { tag in
                     Button { study(tag.name) } label: { TagTile(tag: tag) }
                         .buttonStyle(.plain)
@@ -325,3 +368,24 @@ private struct TagTile: View {
         .contentShape(Rectangle())
     }
 }
+
+#if os(iOS)
+/// Barre du bas de l'accueil (action principale). iOS 26 : `safeAreaBar`, qui ajoute l'effet de bord de défilement
+/// (le contenu s'estompe sous le bouton au lieu de passer net derrière), comme sous la barre de navigation.
+private struct BottomBar<Bar: View>: ViewModifier {
+    let visible: Bool
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            content.safeAreaBar(edge: .bottom) { if visible { bar() } }
+        } else {
+            content.safeAreaInset(edge: .bottom) { if visible { bar() } }
+        }
+        #else
+        content.safeAreaInset(edge: .bottom) { if visible { bar() } }
+        #endif
+    }
+}
+#endif
