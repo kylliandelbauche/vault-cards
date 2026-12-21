@@ -9,12 +9,14 @@ import VaultCardsCore
 /// (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). Keychain Services : SecItemCopyMatching, SecItemUpdate,
 /// SecItemAdd, SecItemDelete.
 enum APIKeyStore {
-    private static let base: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "io.github.kylliandelbauche.vaultcards.anthropic",
-        kSecAttrAccount as String: "api-key",
-        kSecUseDataProtectionKeychain as String: true,
-    ]
+    private static var base: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "io.github.kylliandelbauche.vaultcards.anthropic",
+            kSecAttrAccount as String: "api-key",
+            kSecUseDataProtectionKeychain as String: true,
+        ]
+    }
 
     static func read() -> String? {
         var query = base
