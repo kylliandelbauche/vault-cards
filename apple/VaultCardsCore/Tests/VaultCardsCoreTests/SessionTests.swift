@@ -84,6 +84,24 @@ final class SessionTests: XCTestCase {
         XCTAssertGreaterThan(due!, now)
     }
 
+    func testListScopeKeepsTheSelectedIDsInOrder() {
+        let cards = [card("a"), card("b"), card("c")]
+        XCTAssertEqual(inScope(cards, ids: ["c", "a", "inconnue"]).map(\.id), ["a", "c"])
+        XCTAssertEqual(inScope(cards, ids: []), [])
+        XCTAssertEqual(inScope(cards, ids: nil), cards)
+    }
+
+    func testListSummaryAndRestartIgnoreEarlierDueDatesOutsideTheList() {
+        let cards = [card("a"), card("b"), card("d", status: .draft), card("gone", deletedAt: now)]
+        let reviews = [rv("a", now, .good, free: true), rv("b", now, .again),
+                       rv("d", now, .again), rv("gone", now, .again)]
+        let selected = inScope(cards, ids: ["a", "d", "gone"])
+        XCTAssertEqual(nextDue(cards, reviews, now: now), now + minuteMillis)
+        XCTAssertEqual(nextDue(selected, reviews, now: now), now + 10 * minuteMillis)
+        XCTAssertEqual(freeQueue(selected, reviews, now: now).map(\.card.id), ["a"])
+        XCTAssertNil(nextDue(inScope(cards, ids: []), reviews, now: now))
+    }
+
     func testFreeQueueAllLiveCardsNoLimit() {
         let cards = (0..<25).map { card("n\($0)") } + [card("gone", deletedAt: now)]
         let q = freeQueue(cards, [rv("n3", ago(1))], now: now)
