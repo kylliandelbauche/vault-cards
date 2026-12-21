@@ -108,27 +108,29 @@ public enum CardGeneration {
     quasi-doublon d'un tag existant. Le tag dépend du contenu de la carte.
     """
 
-    static let schema: [String: Any] = [
-        "type": "object",
-        "properties": [
-            "title": ["type": "string"],
-            "cards": [
-                "type": "array",
-                "items": [
-                    "type": "object",
-                    "properties": [
-                        "front": ["type": "string"],
-                        "back": ["type": "string"],
-                        "tags": ["type": "array", "items": ["type": "string"]],
+    static var schema: [String: Any] {
+        [
+            "type": "object",
+            "properties": [
+                "title": ["type": "string"],
+                "cards": [
+                    "type": "array",
+                    "items": [
+                        "type": "object",
+                        "properties": [
+                            "front": ["type": "string"],
+                            "back": ["type": "string"],
+                            "tags": ["type": "array", "items": ["type": "string"]],
+                        ],
+                        "required": ["front", "back", "tags"],
+                        "additionalProperties": false,
                     ],
-                    "required": ["front", "back", "tags"],
-                    "additionalProperties": false,
                 ],
             ],
-        ],
-        "required": ["title", "cards"],
-        "additionalProperties": false,
-    ]
+            "required": ["title", "cards"],
+            "additionalProperties": false,
+        ]
+    }
 
     /// Corps de la requête `POST /v1/messages` pour une note.
     public static func requestBody(note: String, title: String, existingTags: [String], existingQuestions: [String]) throws -> Data {

@@ -77,9 +77,9 @@ final class SyncService {
         watcher?.stop()
         watcher = nil
         guard let url = folderURL() else { return }
+        let notify: @MainActor @Sendable () -> Void = { [weak self] in self?.changed(context) }
         watcher = SyncFolderWatcher(scope: url, root: url.appending(path: SyncFormat.rootFolder), device: Device.id) {
-            [weak self] in
-            Task { @MainActor in self?.changed(context) }
+            Task { await notify() }
         }
     }
 
