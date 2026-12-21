@@ -15,7 +15,8 @@ targets:
     sources:
       - path: VaultCards
         excludes: ["*.entitlements"]
-    scheme: {}
+    scheme:
+      testTargets: [VaultCardsUITests]
     dependencies:
       - package: VaultCardsCore
     settings:
@@ -42,3 +43,15 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Le micro sert à dicter un élément de la boîte de réception."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Le vocal est transcrit en texte sur cet appareil avant l'envoi à l'IA."
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": VaultCards/VaultCards-macOS.entitlements
+  VaultCardsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [VaultCardsUITests]
+    dependencies:
+      - target: VaultCards
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kylliandelbauche.vaultcards.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: VaultCards
+        SWIFT_VERSION: "5.0"

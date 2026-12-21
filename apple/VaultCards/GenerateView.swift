@@ -12,14 +12,22 @@ struct GenerateView: View {
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
     @Environment(AIKeySettings.self) private var aiKey
+    /// Raccourci de l'accueil, consommé une seule fois à l'arrivée dans l'onglet.
+    @Binding var request: NewCardSource?
     /// iPhone : ouvre l'onglet Réglages (sur Mac, la fenêtre Réglages s'ouvre par SettingsLink).
     var openSettings: () -> Void = {}
+    @State private var pickingPhoto = false
+    @FocusState private var textFocused: Bool
     @State private var importing = false
     @State private var importKind = Importing.note
+    @State private var selectedNote: URL?
+    @State private var confirmingNote = false
     @State private var inboxText = ""
     @State private var photo: Data?
     @State private var photoItem: PhotosPickerItem?
+    @State private var loadingPhoto = false
     @State private var voice = VoiceNote()
+    @State private var startingVoice = false
     @State private var transcribing = false
     @State private var working = false
     @State private var message: String?
@@ -29,13 +37,17 @@ struct GenerateView: View {
         cards.filter { $0.deletedAt == nil && $0.status == CardStatus.draft.rawValue }
     }
 
+    private var busy: Bool {
+        working || loadingPhoto || startingVoice || voice.recording || transcribing
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     if aiKey.hasKey {
-                        Button(working ? "Génération en cours…" : "Choisir une note") { importKind = .note; importing = true }
-                            .disabled(working)
+                        Button(working ? "Génération en cours…" : "Choisir une note") { start(.file) }
+                            .disabled(busy)
                     } else {
                         Text("Ajoute ta clé API Anthropic dans Réglages pour générer des cartes.")
                         #if os(macOS)
@@ -45,10 +57,10 @@ struct GenerateView: View {
                         #endif
                     }
                 } header: {
-                    Text("Depuis une note")
+                    Text(aiKey.hasKey ? "Depuis une note" : "Générer avec l’IA")
                 } footer: {
                     if aiKey.hasKey {
-                        Text("La note est envoyée à l'IA d'Anthropic avec ta clé. Les cartes proposées arrivent ici en brouillons.")
+                        Text("Choisis un fichier Markdown ou texte. Les cartes proposées arrivent ici en brouillons.")
                     }
                 }
                 if aiKey.hasKey {
@@ -87,20 +99,85 @@ struct GenerateView: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Générer")
+            #if os(iOS)
+            .toolbar {
+                if textFocused {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Terminé") { textFocused = false }
+                    }
+                }
+            }
+            #endif
             .fileImporter(isPresented: $importing,
                           allowedContentTypes: importKind == .image ? [.image] : Self.noteTypes) { result in
                 guard case .success(let url) = result else { return }
                 switch importKind {
-                case .note: Task { await generate(from: url) }
-                case .image: Task { await loadImageFile(url) }
+                case .note:
+                    selectedNote = url
+                    confirmingNote = true
+                case .image:
+                    loadingPhoto = true
+                    Task { await loadImageFile(url) }
                 }
+            }
+            // Le raccourci Fichier ouvre le sélecteur avant que l'utilisateur ait pu lire l'écran.
+            .alert("Envoyer cette note à l’IA ?", isPresented: $confirmingNote, presenting: selectedNote) { url in
+                Button("Envoyer") { Task { await generate(from: url) } }
+                Button("Annuler", role: .cancel) {}
+            } message: { url in
+                Text("Anthropic recevra le contenu de « \(url.lastPathComponent) », tes tags et les questions déjà créées pour cette note.")
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 photoItem = nil
+                loadingPhoto = true
                 Task { await loadPhoto(item) }
             }
             .sheet(item: $editing) { CardEditor(card: $0) }
+        }
+        // Les deux sélecteurs ont des hôtes distincts pour ne pas se masquer.
+        .photosPicker(isPresented: $pickingPhoto, selection: $photoItem, matching: .images)
+        .task(id: request) {
+            guard let source = request else { return }
+            await Task.yield()
+            guard !Task.isCancelled, request == source else { return }
+            request = nil
+            start(source)
+        }
+        .task(id: startingVoice) {
+            guard startingVoice else { return }
+            defer { startingVoice = false }
+            do {
+                try await voice.start()
+            } catch is CancellationError {
+                // L'onglet a été quitté pendant la demande d'accès au micro.
+            } catch {
+                message = (error as? LocalizedError)?.errorDescription ?? "Vocal impossible."
+            }
+        }
+        .onDisappear {
+            textFocused = false
+            startingVoice = false
+            if voice.recording { stopDictation() }
+        }
+    }
+
+    /// Sans clé, seule l'invitation à ouvrir Réglages s'affiche. Aucun accès aux fichiers, photos ou micro.
+    private func start(_ source: NewCardSource) {
+        guard aiKey.hasKey, !busy else { return }
+        if photo != nil && (source == .text || source == .voice) {
+            message = "Retire la photo jointe pour saisir ou dicter du texte."
+            return
+        }
+        message = nil
+        switch source {
+        case .manual: break // L'éditeur s'ouvre directement sur l'accueil.
+        case .file:
+            importKind = .note
+            importing = true
+        case .photo: pickingPhoto = true
+        case .text: textFocused = true
+        case .voice: startingVoice = true
         }
     }
 
@@ -111,28 +188,32 @@ struct GenerateView: View {
     /// Boîte de réception : un texte (saisi, collé ou dicté) ou une photo.
     @ViewBuilder private var inboxSection: some View {
         Section {
-            if photo != nil {
+            if loadingPhoto {
+                ProgressView("Préparation de la photo…")
+            } else if photo != nil {
                 LabeledContent("Photo jointe", value: "prête")
-                Button("Retirer la photo", role: .destructive) { photo = nil }
+                Button("Retirer la photo", role: .destructive) { photo = nil; message = nil }
+                    .disabled(busy)
             } else {
                 TextEditor(text: $inboxText)
                     .frame(minHeight: 120)
+                    .focused($textFocused)
+                    .accessibilityLabel("Texte à envoyer à l’IA")
+                    .disabled(working)
                 HStack {
                     Button(voice.recording ? "Arrêter" : (transcribing ? "Transcription…" : "Dicter")) {
-                        Task { await toggleVoice() }
+                        if voice.recording { stopDictation() } else { start(.voice) }
                     }
-                    .disabled(transcribing || working)
+                    .disabled(busy && !voice.recording)
                     Spacer()
-                    PhotosPicker("Photo", selection: $photoItem, matching: .images)
-                        .disabled(working || voice.recording)
+                    Button("Photo") { start(.photo) }.disabled(busy)
                     Button("Image…") { importKind = .image; importing = true }
-                        .disabled(working || voice.recording)
+                        .disabled(busy)
                 }
                 .buttonStyle(.bordered)
             }
             Button("Envoyer à l'IA") { Task { await generateInbox() } }
-                .disabled(working || voice.recording || transcribing
-                          || (photo == nil && inboxText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                .disabled(busy || (photo == nil && inboxText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         } header: {
             Text("Boîte de réception")
         } footer: {
@@ -228,24 +309,22 @@ struct GenerateView: View {
         return false
     }
 
-    private func toggleVoice() async {
-        message = nil
-        do {
-            if voice.recording {
-                guard let url = voice.stop() else { return }
-                transcribing = true
-                defer { transcribing = false }
+    private func stopDictation() {
+        guard let url = voice.stop() else { return }
+        transcribing = true
+        Task {
+            defer { transcribing = false }
+            do {
                 let text = try await VoiceNote.transcribe(url)
                 inboxText = inboxText.isEmpty ? text : inboxText + "\n" + text
-            } else {
-                try await voice.start()
+            } catch {
+                message = (error as? LocalizedError)?.errorDescription ?? "Vocal impossible."
             }
-        } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? "Vocal impossible."
         }
     }
 
     private func loadPhoto(_ item: PhotosPickerItem) async {
+        defer { loadingPhoto = false }
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             message = "Photo illisible."
             return
@@ -254,6 +333,7 @@ struct GenerateView: View {
     }
 
     private func loadImageFile(_ url: URL) async {
+        defer { loadingPhoto = false }
         guard let data = try? await Task.detached(operation: { try Self.readData(url) }).value else {
             message = "Image illisible."
             return

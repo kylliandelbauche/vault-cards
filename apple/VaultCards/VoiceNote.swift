@@ -28,6 +28,8 @@ final class VoiceNote {
 
     func start() async throws {
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
+        // Le raccourci Vocal a pu être annulé pendant que la boîte de dialogue était ouverte.
+        try Task.checkCancellation()
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)

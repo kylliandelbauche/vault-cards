@@ -2,12 +2,11 @@ import SwiftData
 import SwiftUI
 import VaultCardsCore
 
-/// Accueil : bloc du jour (file, 3 compteurs, action), brouillons à valider, « Mes tags » en grille. iPhone : l'action
-/// principale est fixée en bas, au-dessus de la barre d'onglets, au même endroit que « Voir la réponse » en révision.
-/// Mac : elle reste dans le bloc du jour, déclenchée aussi par Entrée.
+/// Accueil : bloc du jour, brouillons à valider, création de cartes et tags.
+/// L'action principale est fixée en bas sur iPhone et reste dans le bloc du jour sur Mac (Entrée).
 struct HomeView: View {
-    /// Ouvre l'onglet « Générer » (brouillons à valider).
-    var showDrafts: () -> Void = {}
+    let showDrafts: () -> Void
+    let generate: (NewCardSource) -> Void
 
     @Query private var storedCards: [StoredCard]
     @Query private var storedReviews: [StoredReview]
@@ -48,6 +47,11 @@ struct HomeView: View {
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
+                    if day.total == 0 && drafts == 0 {
+                        ContentUnavailableView("Aucune carte", systemImage: "rectangle.stack.badge.plus",
+                                               description: Text("Crée ta première carte à la main ou avec l’aide de l’IA."))
+                            .frame(maxWidth: .infinity)
+                    }
                     if day.total > 0 {
                         TodayCard(day: day, now: now) {
                             #if os(macOS)
@@ -61,6 +65,7 @@ struct HomeView: View {
                     if drafts > 0 {
                         DraftsRow(count: drafts, action: showDrafts)
                     }
+                    NewCardsBlock(create: create)
                     let shortcuts = Tags.shortcuts(allTags)
                     if !shortcuts.isEmpty {
                         TagGrid(tags: shortcuts, study: study) {
@@ -74,17 +79,6 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Palette.page)
-            .overlay {
-                if day.total == 0 && drafts == 0 {
-                    ContentUnavailableView {
-                        Label("Aucune carte", systemImage: "rectangle.stack.badge.plus")
-                    } description: {
-                        Text("Crée ta première carte, ou fais-en proposer par l'IA dans « Générer ».")
-                    } actions: {
-                        Button("Nouvelle carte") { creating = true }.buttonStyle(.borderedProminent)
-                    }
-                }
-            }
             #if os(iOS)
             .modifier(BottomBar(visible: day.total > 0) {
                 StartButton(today: day.today, action: start)
@@ -108,12 +102,15 @@ struct HomeView: View {
                 }
                 #endif
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        creating = true
+                    Menu {
+                        sourceButton(.manual)
+                        Section("Générer avec l'IA") {
+                            ForEach(NewCardSource.ai) { sourceButton($0) }
+                        }
                     } label: {
-                        Label("Nouvelle carte", systemImage: "plus")
+                        Label("Nouvelles cartes", systemImage: "plus")
                     }
-                    .help("Nouvelle carte")
+                    .help("Nouvelles cartes")
                 }
             }
             .sheet(item: $session, onDismiss: { sync.soon(context) }) { s in
@@ -121,6 +118,14 @@ struct HomeView: View {
             }
             .sheet(isPresented: $creating) { CardEditor(card: nil) }
         }
+    }
+
+    private func create(_ source: NewCardSource) {
+        if source == .manual { creating = true } else { generate(source) }
+    }
+
+    private func sourceButton(_ source: NewCardSource) -> some View {
+        Button { create(source) } label: { Label(source.title, systemImage: source.systemImage) }
     }
 }
 
@@ -292,6 +297,58 @@ private struct DraftsRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Une rangée si les cinq libellés tiennent, une liste sinon (petite fenêtre ou grande taille de texte).
+private struct NewCardsBlock: View {
+    let create: (NewCardSource) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Nouvelles cartes").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { buttons(inRow: true) }
+                    #if os(iOS)
+                    .padding(.horizontal, 10)
+                    #endif
+                VStack(spacing: 0) { buttons(inRow: false) }
+            }
+            #if os(macOS)
+            .buttonStyle(.bordered)
+            #else
+            .buttonStyle(.plain)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            #endif
+        }
+    }
+
+    private func buttons(inRow: Bool) -> some View {
+        ForEach(NewCardSource.allCases) { source in
+            if !inRow && source != .manual { Divider().padding(.leading) }
+            Button { create(source) } label: {
+                Group {
+                    if inRow {
+                        VStack(spacing: 8) {
+                            Image(systemName: source.systemImage).font(.title2).foregroundStyle(.tint)
+                                .frame(minHeight: 26)
+                            Text(source.title).font(.footnote.weight(.medium))
+                        }
+                        .fixedSize()
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 76)
+                    } else {
+                        Label(source.title, systemImage: source.systemImage)
+                            .multilineTextAlignment(.leading)
+                            .padding(.horizontal)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(source.accessibilityLabel)
+        }
     }
 }
 
