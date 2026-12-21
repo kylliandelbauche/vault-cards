@@ -9,6 +9,24 @@ packages:
   VaultCardsCore:
     path: VaultCardsCore
 targets:
+  # Tests de la persistance SwiftData sur Mac, sans lancer l'app ni ouvrir la base de l'utilisateur.
+  VaultCardsSyncTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - VaultCardsSyncTests
+      - VaultCards/Store.swift
+      - VaultCards/SyncService.swift
+      - VaultCards/FileSyncFolder.swift
+      - VaultCards/SyncFolderWatcher.swift
+    dependencies:
+      - package: VaultCardsCore
+    scheme:
+      testTargets: [VaultCardsSyncTests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
   VaultCards:
     type: application
     supportedDestinations: [iOS, macOS]
