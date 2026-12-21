@@ -25,7 +25,7 @@ final class SyncService {
     /// Synchro prévue après un changement signalé : plusieurs fichiers changés d'un coup en donnent une seule.
     private var scheduled: Task<Void, Never>?
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private enum Key {
         static let bookmark = "syncBookmark", offsets = "syncOffsets", lastSync = "syncLastDate"
     }
@@ -38,7 +38,8 @@ final class SyncService {
     private let resolveOptions: URL.BookmarkResolutionOptions = []
     #endif
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         folderName = folderURL()?.lastPathComponent
         let last = defaults.double(forKey: Key.lastSync)
         lastSync = last > 0 ? Date(timeIntervalSince1970: last) : nil
@@ -114,15 +115,19 @@ final class SyncService {
         isSyncing = true
         repeat {
             again = false
-            await run(url, context)
+            do {
+                try await run(url, context)
+            } catch {
+                self.error = "Impossible de synchroniser la base locale. Vérifie l’espace disponible et réessaie."
+            }
         } while again
         isSyncing = false
     }
 
-    private func run(_ url: URL, _ context: ModelContext) async {
+    private func run(_ url: URL, _ context: ModelContext) async throws {
         let me = Device.id
-        let pendingCards = (try? context.fetch(FetchDescriptor<StoredCard>(predicate: #Predicate { $0.journaled == false }))) ?? []
-        let pendingReviews = (try? context.fetch(FetchDescriptor<StoredReview>(predicate: #Predicate { $0.journaled == false }))) ?? []
+        let pendingCards = try context.fetch(FetchDescriptor<StoredCard>(predicate: #Predicate { $0.journaled == false }))
+        let pendingReviews = try context.fetch(FetchDescriptor<StoredReview>(predicate: #Predicate { $0.journaled == false }))
         let snapshot = Dictionary(pendingCards.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { a, _ in a })
         let input = SyncInput(device: me, deviceName: Self.deviceName, now: Date.now.millis,
                               pendingCards: pendingCards.map { CardEvent(device: me, at: $0.updatedAt.millis, card: $0.card) },
@@ -148,21 +153,23 @@ final class SyncService {
                 for card in pendingCards where snapshot[card.id] == card.updatedAt { card.journaled = true }
                 for review in pendingReviews { review.journaled = true }
             }
-            apply(out, me: me, context)
-            try? context.save()
+            try apply(out, me: me, context)
+            // Après un échec, la prochaine synchro doit relire les mêmes lignes, même après redémarrage.
+            if context.hasChanges { try context.save() }
             defaults.set(out.offsets, forKey: Key.offsets)
             needsUpdate = out.needsUpdate
             problems = out.problems
             error = nil
-            lastSync = .now
-            defaults.set(Date.now.timeIntervalSince1970, forKey: Key.lastSync)
+            let now = Date.now
+            lastSync = now
+            defaults.set(now.timeIntervalSince1970, forKey: Key.lastSync)
         }
     }
 
     /// Fusion des changements reçus avec la base locale (même règle que la fusion des journaux : tous convergent).
-    private func apply(_ out: SyncOutput, me: String, _ context: ModelContext) {
+    private func apply(_ out: SyncOutput, me: String, _ context: ModelContext) throws {
         if !out.incomingCards.isEmpty {
-            let all = (try? context.fetch(FetchDescriptor<StoredCard>())) ?? []
+            let all = try context.fetch(FetchDescriptor<StoredCard>())
             var stored = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for e in out.incomingCards {
                 let local = stored[e.card.id]
@@ -186,7 +193,7 @@ final class SyncService {
             }
         }
         if !out.incomingReviews.isEmpty {
-            let known = Set(((try? context.fetch(FetchDescriptor<StoredReview>())) ?? []).map(\.id))
+            let known = Set(try context.fetch(FetchDescriptor<StoredReview>()).map(\.id))
             for r in Merge.reviews(out.incomingReviews) where !known.contains(r.id) {
                 let review = StoredReview(r)
                 review.journaled = true
