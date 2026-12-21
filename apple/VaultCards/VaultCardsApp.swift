@@ -43,6 +43,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
 
     @State private var tab = AppTab.home
+    @State private var generateRequest: NewCardSource?
 
     enum AppTab: Hashable { case home, cards, generate, sync, settings }
 
@@ -50,13 +51,16 @@ struct RootView: View {
         // iPhone : barre d'onglets. Mac (et iPad en largeur) : barre latérale, la navigation attendue par les HIG.
         TabView(selection: $tab) {
             Tab("Accueil", systemImage: "rectangle.stack", value: .home) {
-                HomeView { tab = .generate }
+                HomeView(showDrafts: { tab = .generate }) { source in
+                    generateRequest = source
+                    tab = .generate
+                }
             }
             Tab("Mes cartes", systemImage: "list.bullet", value: .cards) {
                 CardsView()
             }
             Tab("Générer", systemImage: "sparkles", value: .generate) {
-                GenerateView { tab = .settings }
+                GenerateView(request: $generateRequest) { tab = .settings }
             }
             Tab("Synchro", systemImage: "arrow.triangle.2.circlepath", value: .sync) {
                 SyncView()
@@ -68,6 +72,10 @@ struct RootView: View {
             #endif
         }
         .tabViewStyle(.sidebarAdaptable)
+        // Une action quittée avant son lancement ne doit pas se rejouer à la prochaine visite.
+        .onChange(of: tab) { _, selected in
+            if selected != .generate { generateRequest = nil }
+        }
         // Au retour dans l'app, les changements des autres appareils sont lus.
         // Au premier plan, le dossier est surveillé : les changements arrivent en quelques secondes.
         .onChange(of: phase, initial: true) { _, now in
