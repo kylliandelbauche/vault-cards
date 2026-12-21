@@ -150,7 +150,7 @@ struct ReviewSessionView: View {
     /// Bilan (DoneScreen de la PWA) : notes données, prochaine échéance, réviser à nouveau ou revenir.
     private var doneView: some View {
         let now = Date.now.millis
-        let next = nextDue(allCards(), history, now: now, tag: tag)
+        let next = nextDue(scopedCards(), history, now: now, tag: tag)
         return VStack(spacing: 20) {
             Text("Session terminée").font(.title.bold())
             // Aucune note (rien à réviser, cartes supprimées) : pas de bilan « 0 0 0 ».
@@ -186,8 +186,10 @@ struct ReviewSessionView: View {
         showBack = false
     }
 
-    private func allCards() -> [Card] {
-        ((try? context.fetch(FetchDescriptor<StoredCard>())) ?? []).map(\.card)
+    /// Le bilan et « Réviser à nouveau » portent sur la même liste, même après une modification.
+    private func scopedCards() -> [Card] {
+        let cards = ((try? context.fetch(FetchDescriptor<StoredCard>())) ?? []).map(\.card)
+        return inScope(cards, ids: scope)
     }
 
     private func stored(_ id: String) -> StoredCard? {
@@ -217,8 +219,7 @@ struct ReviewSessionView: View {
 
     /// « Réviser à nouveau » : révision libre du même périmètre (tout, le tag, ou la liste choisie).
     private func restart() {
-        let cards = allCards().filter { scope?.contains($0.id) ?? true }
-        queue = freeQueue(cards, history, now: Date.now.millis, tag: tag)
+        queue = freeQueue(scopedCards(), history, now: Date.now.millis, tag: tag)
         restartedFree = true
         tally = SessionTally()
         showBack = false

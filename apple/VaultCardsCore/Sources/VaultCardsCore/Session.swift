@@ -70,6 +70,12 @@ public func buildQueue(_ cards: [Card], _ reviews: [Review], now: Millis, newLim
     return queueOf(scheduleItems(cards, grouped), grouped, now: now, newLimit: newLimit, tag: tag, calendar: calendar)
 }
 
+/// Sélection de « Mes cartes » : sans filtre, toutes les cartes. Une sélection vide reste vide.
+public func inScope(_ cards: [Card], ids: Set<String>?) -> [Card] {
+    guard let ids else { return cards }
+    return cards.filter { ids.contains($0.id) }
+}
+
 /// Révision libre : toutes les cartes vivantes (du tag), dues ou non, sans limite de nouvelles. Déjà vues d'abord
 /// (échéance la plus proche), puis nouvelles dans l'ordre habituel.
 public func freeQueue(_ cards: [Card], _ reviews: [Review], now: Millis, tag: String? = nil) -> [SessionItem] {
