@@ -27,6 +27,15 @@ public enum CardGeneration {
         case note(text: String, title: String)
         case text(String)
         case image(Data, mediaType: String)
+
+        /// Après un succès, retirer uniquement l'élément envoyé, s'il n'a pas changé entre-temps.
+        public func clearSentContent(text: inout String, photo: inout Data?) {
+            switch self {
+            case .text(let sent) where text == sent: text = ""
+            case .image(let sent, _) where photo == sent: photo = nil
+            default: break
+            }
+        }
     }
 
     public struct Generated: Equatable, Sendable {
