@@ -3,10 +3,14 @@ import Foundation
 /// Réglages FSRS de l'app, identiques à la PWA (src/lib/scheduler.ts).
 public let scheduler = FSRS(requestRetention: 0.9)
 
-/// État FSRS recalculé depuis l'historique d'une carte (révisions de tous les appareils). Ordre : instant, puis id
-/// (deux révisions au même instant restent dans le même ordre sur tous les appareils).
+/// Le calcul FSRS et le quota départagent les notes simultanées de la même façon sur tous les appareils.
+private func reviewPrecedes(_ a: Review, _ b: Review) -> Bool {
+    (a.reviewedAt, a.id) < (b.reviewedAt, b.id)
+}
+
+/// État FSRS recalculé depuis l'historique d'une carte (révisions de tous les appareils).
 public func stateFromReviews(_ reviews: [Review]) -> FSRSCard {
-    reviews.sorted { ($0.reviewedAt, $0.id) < ($1.reviewedAt, $1.id) }
+    reviews.sorted(by: reviewPrecedes)
         .reduce(FSRSCard.empty()) { scheduler.next($0, now: $1.reviewedAt, grade: $1.rating.grade) }
 }
 
@@ -36,7 +40,7 @@ public func scheduleItems(_ cards: [Card], _ grouped: [String: [Review]]) -> [Se
 /// Cartes introduites aujourd'hui (jour local) : première note aujourd'hui, hors révision libre.
 func introducedToday(_ grouped: [String: [Review]], now: Millis, calendar: Calendar) -> Int {
     grouped.values.filter { rs in
-        guard let first = rs.min(by: { $0.reviewedAt < $1.reviewedAt }) else { return false }
+        guard let first = rs.min(by: reviewPrecedes) else { return false }
         return !first.free && calendar.isDate(Date(millis: first.reviewedAt), inSameDayAs: Date(millis: now))
     }.count
 }

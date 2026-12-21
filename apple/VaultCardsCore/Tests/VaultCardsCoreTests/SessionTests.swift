@@ -71,6 +71,19 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(freshCount(queue(cards, [rv("n0", ago(10), free: true), rv("n0", ago(5))])), 20)
     }
 
+    func testQuotaBreaksFirstReviewTiesByIDRegardlessOfArrivalOrder() {
+        let cards = [card("vue", tags: ["autre"])] + (0..<25).map { card("n\($0)") }
+        for firstIsFree in [true, false] {
+            let a = Review(id: "a", cardId: "vue", rating: .good, reviewedAt: now, free: firstIsFree)
+            let b = Review(id: "b", cardId: "vue", rating: .again, reviewedAt: now, free: !firstIsFree)
+            let expected = firstIsFree ? 20 : 19
+            for reviews in [[a, b], [b, a]] {
+                XCTAssertEqual(dayCounts(cards, reviews, now: now, calendar: calendar).fresh, expected)
+                XCTAssertEqual(freshCount(queue(cards, reviews, tag: "ia")), expected)
+            }
+        }
+    }
+
     func testCountKinds() {
         let q = queue([card("n"), card("l"), card("d")],
                       [rv("l", ago(60), .again), rv("d", iso("2026-09-01T10:00:00Z")), rv("d", iso("2026-09-01T10:20:00Z"))])
