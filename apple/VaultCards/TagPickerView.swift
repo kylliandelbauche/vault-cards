@@ -13,6 +13,7 @@ struct TagPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selection: TagSelection
     @State private var query = ""
+    @State private var searching = false
     @State private var message: String?
     @State private var confirmingCancel = false
 
@@ -78,7 +79,15 @@ struct TagPickerView: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Rechercher ou créer un tag")
+            .searchable(text: $query, isPresented: $searching, prompt: "Rechercher ou créer un tag")
+            #if os(iOS)
+            // La recherche masque « Valider » sur iPhone. Ne la fermer qu'après un ajout réussi.
+            .onChange(of: selection.selected.count) { before, after in
+                guard after > before else { return }
+                query = ""
+                searching = false
+            }
+            #endif
             .onSubmit(of: .search) { if selection.canCreate(choices, query: query) { create() } }
             .onChange(of: query) { message = nil }
             .navigationTitle("Ajouter des tags")
