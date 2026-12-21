@@ -137,4 +137,44 @@ final class HomeTests: XCTestCase {
         XCTAssertNil(day([card("a", tags: ["ia"])], []).nextDueAt)
         XCTAssertGreaterThan(day([card("a", tags: ["ia"])], [rv("a", ago(1))]).nextDueAt ?? 0, now)
     }
+
+    func testRefreshAtTheExactDueDateUpdatesTheDayAndTagThenWaitsForTheNextCard() {
+        let cards = [card("a", tags: ["ia"]), card("b", tags: ["dev"])]
+        let reviews = [rv("a", now, .again), rv("b", now, .good)]
+        let due = now + minuteMillis
+        let before = dayCounts(cards, reviews, now: due - 1, calendar: calendar)
+        XCTAssertEqual(before.today, 0)
+        XCTAssertEqual(before.nextRefresh(after: due - 1, calendar: calendar), due)
+        let after = dayCounts(cards, reviews, now: due, calendar: calendar)
+        XCTAssertEqual(after.due, 1)
+        XCTAssertEqual(after.nextRefresh(after: due, calendar: calendar), now + 10 * minuteMillis)
+        let tags = tagCounts(cards, reviews, now: due, calendar: calendar)
+        XCTAssertEqual(tags.filter { $0.today > 0 }.map(\.name), ["ia"])
+        XCTAssertEqual(buildQueue(cards, reviews, now: due, calendar: calendar).map(\.card.id), ["a"])
+    }
+
+    func testRefreshAtLocalMidnightRestoresTheQuotaBeforeTheNextDueDate() {
+        let cards = (0..<21).map { card("n\($0)", tags: ["ia"]) }
+        let midnight = iso("2026-10-12T22:00:00Z") // 13 octobre à minuit à Bruxelles.
+        let reviews = (0..<20).map { rv("n\($0)", midnight - minuteMillis) }
+        let before = dayCounts(cards, reviews, now: midnight - 1, calendar: calendar)
+        XCTAssertEqual(before.today, 0)
+        XCTAssertEqual(before.nextRefresh(after: midnight - 1, calendar: calendar), midnight)
+        let after = dayCounts(cards, reviews, now: midnight, calendar: calendar)
+        XCTAssertEqual(after.fresh, 1)
+        XCTAssertEqual(after.nextRefresh(after: midnight, calendar: calendar), midnight + 9 * minuteMillis)
+    }
+
+    func testRefreshFollowsShortAndLongDaysInBrussels() {
+        let fresh = day([card("a", tags: ["ia"])], [])
+        for (start, end) in [("2026-03-28T23:00:00Z", "2026-03-29T22:00:00Z"),
+                             ("2026-10-24T22:00:00Z", "2026-10-25T23:00:00Z")] {
+            XCTAssertEqual(fresh.nextRefresh(after: iso(start), calendar: calendar), iso(end))
+        }
+    }
+
+    func testNoScheduledRefreshWithoutLiveCards() {
+        let cards = [card("a", status: .draft, tags: []), card("b", tags: [], deletedAt: now)]
+        XCTAssertNil(day(cards, [rv("b", now)]).nextRefresh(after: now, calendar: calendar))
+    }
 }

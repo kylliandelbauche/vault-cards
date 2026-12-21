@@ -13,6 +13,9 @@ struct HomeView: View {
     @Query private var storedReviews: [StoredReview]
     @State private var session: Session?
     @State private var creating = false
+    @State private var now = Date.now.millis
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.timeZone) private var timeZone
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
 
@@ -28,23 +31,19 @@ struct HomeView: View {
         // Recalculé à chaque affichage : une révision ou une carte ajoutée met l'accueil à jour.
         let cards = storedCards.map(\.card)
         let reviews = storedReviews.compactMap(\.review)
-        let now = Date.now.millis
         let day = dayCounts(cards, reviews, now: now)
+        let refreshAt = phase == .active ? day.nextRefresh(after: now) : nil
         let allTags = tagCounts(cards, reviews, now: now)
         let drafts = storedCards.filter { $0.deletedAt == nil && $0.status == CardStatus.draft.rawValue }.count
-        let start = {
-            let queue = buildQueue(cards, reviews, now: now)
-            session = queue.isEmpty
-                ? Session(items: freeQueue(cards, reviews, now: now), reviews: reviews, free: true)
-                : Session(items: queue, reviews: reviews, free: false)
-        }
-        let study: (String) -> Void = { tag in
+        let study: (String?) -> Void = { tag in
+            // Une carte peut arriver à échéance entre le dernier affichage et le toucher.
+            let now = Date.now.millis
             let due = buildQueue(cards, reviews, now: now, tag: tag)
-            // Rien à revoir dans ce tag aujourd'hui : révision libre du tag, comme « Réviser à nouveau ».
             session = due.isEmpty
                 ? Session(items: freeQueue(cards, reviews, now: now, tag: tag), reviews: reviews, free: true, tag: tag)
                 : Session(items: due, reviews: reviews, free: false, tag: tag)
         }
+        let start = { study(nil) }
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
@@ -121,6 +120,20 @@ struct HomeView: View {
             }
             .sheet(isPresented: $creating) { CardEditor(card: nil) }
         }
+        .onAppear { now = Date.now.millis }
+        .onChange(of: phase) { if phase == .active { now = Date.now.millis } }
+        .onChange(of: timeZone) { now = Date.now.millis }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in
+            now = Date.now.millis
+        }
+        // Un changement d'heure peut modifier le délai sans déplacer l'échéance.
+        .task(id: [now, refreshAt]) {
+            guard let refreshAt else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(max(0, refreshAt - Date.now.millis)))
+            } catch { return }
+            now = Date.now.millis
+        }
     }
 }
 
@@ -160,9 +173,15 @@ private struct TodayCard<Footer: View>: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Aucune carte à revoir aujourd'hui").font(.title2.weight(.semibold))
-                    Text(day.nextDueAt.map { "Prochaine révision dans \(delayLabel(from: now, to: $0))." }
-                         ?? "Tout est à jour.")
-                        .foregroundStyle(.secondary)
+                    if let due = day.nextDueAt {
+                        // Seul le texte du délai change chaque minute. Les files restent intactes.
+                        TimelineView(.periodic(from: Date(millis: now), by: 60)) { tick in
+                            Text("Prochaine révision dans \(delayLabel(from: tick.date.millis, to: due)).")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("Tout est à jour.").foregroundStyle(.secondary)
+                    }
                 }
             }
             if typeSize.isAccessibilitySize {
