@@ -70,6 +70,13 @@ public struct DayCounts: Equatable, Sendable {
     public var total: Int
     /// Prochaine échéance à venir (cartes déjà vues), ou nil.
     public var nextDueAt: Millis?
+
+    /// La file change à la prochaine échéance ou à la remise à zéro du quota, à minuit local.
+    public func nextRefresh(after now: Millis, calendar: Calendar = .current) -> Millis? {
+        guard total > 0 else { return nil }
+        let midnight = calendar.dateInterval(of: .day, for: Date(millis: now))?.end.millis
+        return [nextDueAt, midnight].compactMap { $0 }.min()
+    }
 }
 
 public func dayCounts(_ cards: [Card], _ reviews: [Review], now: Millis, newLimit: Int = newPerDay,
