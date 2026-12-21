@@ -1,45 +1,110 @@
+<img align="right" src="apple/VaultCards/Assets.xcassets/AppIcon.appiconset/icon-mac-256.png" width="88" alt="">
+
 # Vault Cards
 
-> 🚧 **Projet en construction.** Vault Cards sert d'abord à un usage personnel. Il n'y a pas encore de guide d'installation.
+Vault Cards est une application de cartes mémoire en français pour **Mac et iPhone**.
+Créez une carte, essayez de retrouver la réponse, puis indiquez si vous la connaissiez.
+Le moteur de répétition espacée FSRS calcule la prochaine révision à partir de vos réponses.
 
-Application de flashcards à répétition espacée (FSRS), pensée pour l'iPhone. Elle fonctionne hors ligne et se synchronise avec Supabase. Les cartes viennent de notes Obsidian, de documents, de textes, de photos ou de vocaux, et peuvent aussi s'écrire à la main.
+L’app fonctionne hors ligne, sans compte Vault Cards ni serveur à installer.
+La synchronisation et la génération par IA sont facultatives.
 
 <p align="center">
-  <img src="docs/screenshots/accueil.png" width="200" alt="Accueil : cartes du jour, sources et tags">
-  <img src="docs/screenshots/revision.png" width="200" alt="Révision d'une carte et notation">
-  <img src="docs/screenshots/nouvelles-cartes.png" width="200" alt="Création de cartes depuis plusieurs sources">
-  <img src="docs/screenshots/mes-cartes.png" width="200" alt="Mes cartes, filtrées par document">
+  <img src="docs/screenshots/apple-revision.png" width="30%" alt="Réponse révélée et délai proposé pour chacune des trois notes">
+  <img src="docs/screenshots/apple-cartes.png" width="30%" alt="Mes cartes avec recherche et filtre par document">
+  <img src="docs/screenshots/apple-tags.png" width="30%" alt="Mes tags avec les cartes à revoir aujourd’hui et les thèmes à jour">
 </p>
 
-<p align="center"><sub>Maquettes de l'application, avec des données fictives.</sub></p>
+<p align="center"><sub>Captures du simulateur iPhone avec des cartes fictives.</sub></p>
 
-## Fonctionnalités
+## Lancer l’app
 
-- **Révision FSRS** : file du jour, révision libre, étude par tag ou par liste filtrée.
-- **Hors ligne** : PWA installable, cache local, synchronisation au retour du réseau.
-- **Création de cartes** : à la main, ou depuis un fichier, une photo, un texte ou un vocal.
-- **Relecture avant ajout** : les cartes générées depuis la boîte de réception arrivent en brouillon, à valider dans l'app.
-- **Gestion** : recherche, tags libres, modification et suppression.
-- **Notes Obsidian** : l'outil `tools/cards` et le skill Claude Code `/flashcards` transforment des synthèses en cartes.
+Le projet est en développement. La version native se lance depuis **Xcode** sur un Mac.
+Elle cible macOS 15 ou ultérieur et iOS 18 ou ultérieur.
 
-L'interface est en français.
+1. Installez Xcode 16 ou plus récent et ouvrez-le une première fois.
+2. Installez [XcodeGen](https://github.com/yonaskolb/XcodeGen) si nécessaire. Avec Homebrew, lancez `brew install xcodegen`.
+3. Dans Terminal, récupérez les sources et générez le projet.
 
-## Stack
+```sh
+git clone https://github.com/kylliandelbauche/vault-cards.git
+cd vault-cards/apple
+xcodegen
+open VaultCards.xcodeproj
+```
 
-React 19, TypeScript, Vite, Konsta UI, Tailwind CSS 4, Dexie (IndexedDB), ts-fsrs, Supabase (Postgres, Auth, Storage).
+Dans Xcode, choisissez le schéma **VaultCards**, puis **My Mac** ou un simulateur iPhone et lancez **Product → Run** (⌘R).
+Si vous avez déjà les sources, partez du dossier `apple/` et exécutez seulement les deux dernières commandes.
 
-## Vérifications
+<details>
+<summary>Installer sur son propre iPhone avec un compte Apple gratuit</summary>
 
-```bash
+1. Connectez l’iPhone au Mac. Si Xcode le demande, suivez le [guide du mode développeur](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
+2. Ajoutez votre compte Apple dans les réglages de Xcode. Dans la cible **VaultCards**, ouvrez **Signing & Capabilities**. Sélectionnez votre équipe personnelle et la signature automatique. Si l’identifiant est déjà pris, choisissez un identifiant unique pour votre copie locale.
+3. Sélectionnez votre iPhone comme destination et lancez ⌘R.
+
+Avec une équipe personnelle gratuite, [le profil expire après sept jours](https://developer.apple.com/help/account/basics/about-your-developer-account).
+Relancez l’installation depuis Xcode en conservant le même identifiant. Le projet est généré à partir de `apple/project.yml`. Relancer XcodeGen peut remplacer vos réglages locaux de signature.
+
+[Guide Apple pour lancer une app sur un appareil](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+
+</details>
+
+## Réviser une première carte
+
+1. Dans **Mes cartes**, choisissez **+**. Saisissez « Quelle est la capitale du Portugal ? » et « Lisbonne ».
+2. Choisissez **Ajouter des tags**, saisissez « Géographie » et créez le tag. Sur iPhone, si la recherche masque **Valider**, fermez-la avec la croix à côté du champ. Choisissez **Valider**, puis **Enregistrer**.
+3. Dans **Accueil**, lancez **Commencer à étudier**. Répondez de mémoire, choisissez **Voir la réponse**, puis **Je ne sais pas**, **Moyen** ou **Très bien**.
+
+Sur Mac, la touche **Espace** révèle la réponse. Les touches **1**, **2** et **3** donnent les trois notes dans cet ordre.
+
+Les cartes à revoir passent avant les nouvelles, limitées à 20 par jour pour l’ensemble des tags.
+Pour étudier librement un sujet, filtrez **Mes cartes** par recherche ou par document et lancez la révision de la liste.
+La première note donnée en révision libre ne consomme pas le quota de nouvelles cartes.
+
+## Où vont les données ?
+
+**Par défaut**, les cartes et l’historique restent dans une base locale sur chaque appareil.
+
+**Pour synchroniser vos appareils**, ouvrez **Synchro** et choisissez le même dossier privé, par exemple dans iCloud Drive.
+L’app y ajoute des journaux de cartes et de révisions. La base SQLite reste locale.
+L’app ne chiffre pas ces journaux. Toute personne ayant accès au dossier peut en lire le contenu.
+
+**Pour générer des cartes**, choisissez une note, un texte ou une photo dans **Générer**.
+Anthropic reçoit le contenu choisi avec les tags existants. Pour une note, l’app inclut aussi le titre et les
+questions déjà associées au même nom de fichier. La dictée est transcrite sur l’appareil.
+Vous pouvez relire le texte avant l’envoi. L’audio reste local.
+
+La clé API personnelle se configure dans **Réglages** et reste dans le trousseau de l’appareil.
+Elle sert à authentifier les requêtes vers Anthropic, y compris sa vérification lors de l’enregistrement.
+[L’utilisation de l’API a sa propre facturation](https://support.claude.com/en/articles/9876003-why-is-claude-api-usage-billed-separately-from-my-paid-claude-plan).
+Les propositions arrivent en brouillons. Vous pouvez les corriger, les accepter ou les rejeter avant toute révision.
+
+## Développer et contribuer
+
+Le produit principal se trouve dans [`apple/`](apple/README.md).
+Le cœur Swift peut être testé depuis la racine du dépôt sans lancer l’interface.
+
+```sh
+(cd apple/VaultCardsCore && swift test)
+```
+
+Consultez les [règles de contribution](AGENTS.md), la [spécification native](docs/specs/2026-11-25-app-apple-native.md)
+et le [plan de développement](docs/plans/2026-11-25-app-apple-native.md).
+
+### Application web historique
+
+La PWA reste en service. Elle utilise React, TypeScript, Vite et Supabase. Ses données et sa configuration sont distinctes de celles de l’app Apple.
+Le [guide natif](apple/README.md) décrit le transfert depuis la PWA.
+
+Pour vérifier la version web, utilisez Node 24 depuis la racine du dépôt.
+
+```sh
+npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-## Documentation
-
-- [Spécification](docs/specs/2026-10-12-vault-cards-design.md)
-- [Audit de sécurité](docs/security-checklist.md)
-- [Restauration d'une sauvegarde](docs/restore.md)
-- [Skill `/flashcards`](skill/flashcards/SKILL.md)
+[Spécification web](docs/specs/2026-10-12-vault-cards-design.md) · [Sécurité](docs/security-checklist.md) · [Restauration](docs/restore.md) · [Outil de création pour la PWA](skill/flashcards/SKILL.md)
 
 ## Licence
 

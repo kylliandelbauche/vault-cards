@@ -65,7 +65,8 @@ VaultCards/
   devices/<device>/reviews-<AAAA-MM>.jsonl     révisions notées par cet appareil ce mois-là
 ```
 
-- `<device>` : UUID en minuscules, créé au premier lancement et gardé dans la base locale.
+- `<device>` est un UUID en minuscules créé au premier accès et conservé dans les préférences locales
+  (`UserDefaults`, clé `deviceID`, voir [Device.id](../../apple/VaultCards/Store.swift)).
 - **Un appareil n'écrit que dans `devices/<son id>/`.** Il lit tous les autres dossiers `devices/*`.
 - Fichiers en **JSON Lines** (UTF-8, un objet JSON par ligne, `\n`), en **ajout seul** : une ligne écrite n'est jamais
   modifiée. Un mois passé de révisions n'est plus touché.
