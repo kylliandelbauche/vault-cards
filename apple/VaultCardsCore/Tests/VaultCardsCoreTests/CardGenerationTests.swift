@@ -115,6 +115,40 @@ final class CardGenerationTests: XCTestCase {
         XCTAssertTrue((blocks[1]["text"] as? String)?.contains("IA") == true)
     }
 
+    func testSentPhotoKeepsUnsentText() {
+        let image = Data([1, 2])
+        var photo: Data? = image
+        var text = "Texte dicté\nà relire"
+        CardGeneration.Input.image(image, mediaType: "image/jpeg").clearSentContent(text: &text, photo: &photo)
+        XCTAssertNil(photo)
+        XCTAssertEqual(text, "Texte dicté\nà relire")
+    }
+
+    func testSentTextKeepsPendingPhoto() {
+        var photo: Data? = Data([1, 2])
+        var text = "Texte envoyé"
+        CardGeneration.Input.text(text).clearSentContent(text: &text, photo: &photo)
+        XCTAssertEqual(text, "")
+        XCTAssertEqual(photo, Data([1, 2]))
+    }
+
+    func testCompletionKeepsContentChangedDuringTheRequest() {
+        var photo: Data? = Data([3])
+        var text = "Nouvelle saisie"
+        CardGeneration.Input.text("Saisie initiale").clearSentContent(text: &text, photo: &photo)
+        CardGeneration.Input.image(Data([1]), mediaType: "image/jpeg").clearSentContent(text: &text, photo: &photo)
+        XCTAssertEqual(text, "Nouvelle saisie")
+        XCTAssertEqual(photo, Data([3]))
+    }
+
+    func testNoteDoesNotClearTheInbox() {
+        var text = "Mes notes"
+        var photo: Data? = Data([1])
+        CardGeneration.Input.note(text: text, title: "Exemple").clearSentContent(text: &text, photo: &photo)
+        XCTAssertEqual(text, "Mes notes")
+        XCTAssertEqual(photo, Data([1]))
+    }
+
     func testRefusesBadOrHeavyImages() {
         XCTAssertThrowsError(try CardGeneration.requestBody(.image(Data([1]), mediaType: "image/heic"), existingTags: [], existingQuestions: [])) {
             XCTAssertEqual($0 as? CardGeneration.Failure, .badImage)

@@ -267,8 +267,7 @@ struct GenerateView: View {
             })
         }
         if ok {
-            inboxText = ""
-            photo = nil
+            input.clearSentContent(text: &inboxText, photo: &photo)
         }
     }
 
