@@ -19,6 +19,11 @@
     "react-dom": "^19.3.1",
     "ts-fsrs": "^5.4.2"
   },
+  "overrides": {
+    "workbox-build@7.4.1": {
+      "glob": "^14.0.6"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.3",
