@@ -1,6 +1,8 @@
 # Vault Cards — spec (PRD + design)
 
-Date : 2026-10-12 · Statut : à valider
+Document historique du 12 octobre 2026. La PWA est archivée.
+Voir le [guide de transfert](../retrait-pwa.md) et la [spécification Apple](2026-11-25-app-apple-native.md).
+Les services et procédures décrits ci-dessous correspondent au projet d’origine.
 
 ## 1. Pourquoi
 

@@ -94,10 +94,12 @@ et le [plan de développement](docs/plans/2026-11-25-app-apple-native.md).
 
 ### Application web historique
 
-La PWA reste en service. Elle utilise React, TypeScript, Vite et Supabase. Ses données et sa configuration sont distinctes de celles de l’app Apple.
-Le [guide natif](apple/README.md) décrit le transfert depuis la PWA.
+La version web est archivée. Les déploiements automatiques sont arrêtés. Si vous utilisiez la PWA,
+consultez le [guide de transfert des cartes et de l’historique](docs/retrait-pwa.md) avant de retirer l’icône ou de vider le cache.
+L’app Apple utilise sa propre base locale.
 
-Pour vérifier la version web, utilisez Node 24 depuis la racine du dépôt.
+Les sources web restent disponibles pour le transfert et la vérification des échéances FSRS.
+Pour lancer les contrôles de l’archive, utilisez Node 24 depuis la racine du dépôt.
 
 ```sh
 npm ci
