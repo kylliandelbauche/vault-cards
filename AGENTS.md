@@ -1,21 +1,42 @@
 # Contribuer à Vault Cards
 
-L’app principale est l’app SwiftUI pour Mac et iPhone dans [apple/](apple/README.md).
-La PWA à la racine est archivée. Ne pas la redéployer. Conserver l’[export vers Apple](docs/retrait-pwa.md)
-et les tests qui vérifient les échéances du moteur Swift.
-Traiter en priorité la révision, puis la création et l’édition, la génération assistée et les tags.
+Développer en priorité l’[app SwiftUI pour Mac et iPhone](apple/README.md). Elle doit fonctionner
+hors ligne et sans compte. Privilégier la fiabilité des révisions, puis la création et l’édition,
+la génération assistée et les tags. La PWA est archivée. Ne pas la redéployer. Préserver
+l’[export vers Apple](docs/retrait-pwa.md) et les tests de parité du moteur de révision.
 
-## Travailler sur une modification
+## Ce que l’agent décide
 
-- Lire l’issue, la [spécification native](docs/specs/2026-11-25-app-apple-native.md) et les tests concernés.
-  Pour la PWA, consulter aussi [CLAUDE.md](CLAUDE.md) et la [spécification web](docs/specs/2026-10-12-vault-cards-design.md).
-- Garder une issue, une branche et une PR par changement. Pour Codex, nommer la branche
-  `codex/<numéro>-<sujet>`. Partir de `main` et préserver le travail local en cours. Aucun commit direct sur `main`.
-- Signaler les bugs hors périmètre dans des issues distinctes avec le label `bug`.
-- Rédiger l’interface, les explications et les commentaires de suivi en français. Suivre le
-  [modèle de PR](.github/pull_request_template.md), inclure `Closes #<numéro>` et indiquer les tests réellement faits.
-  Citer la documentation officielle quand une décision en dépend.
-- Attendre la réussite des contrôles et **l’accord explicite du propriétaire pour chaque PR** avant toute fusion.
+**L’agent peut fusionner les PR courantes et réversibles après vérification, sans demander un accord
+à chaque PR.** Cela inclut les correctifs de suivi, les tests, la documentation, les améliorations
+d’interface et les mises à jour compatibles des dépendances.
+
+- Dans le cadre de la demande, choisir les priorités, le découpage, le design et la solution technique.
+  Si plusieurs options conviennent, retenir la plus simple à maintenir et expliquer les choix importants.
+- Mener le travail jusqu’à la vérification sur `main`. Corriger les régressions liées au changement.
+  Signaler les bugs indépendants dans des issues distinctes avec le label `bug`.
+- Réserver les questions aux décisions qui changent l’objectif ou les engagements du projet.
+  Obtenir un accord avant une suppression de données réelles, une migration irréversible, une modification
+  volontaire des échéances existantes, un élargissement des accès ou du partage de données, une dépense
+  ou une mise en production. Respecter toute demande explicite de relecture avant fusion.
+- Si un accord manque, poser une question courte avec la recommandation et ses conséquences.
+  Continuer le reste du travail. Ne pas redemander une décision déjà prise pour le même périmètre.
+
+## De l’issue à la fusion
+
+1. Lire l’issue ou la créer, consulter la [spécification native](docs/specs/2026-11-25-app-apple-native.md)
+   et les tests concernés. Pour l’archive, lire aussi les [règles de sécurité](CLAUDE.md)
+   et la [spécification web](docs/specs/2026-10-12-vault-cards-design.md).
+2. Garder une issue, une branche et une PR par changement. Partir de `main` à jour et préserver
+   le travail local. Pour Codex, nommer la branche `codex/<numéro>-<sujet>`. Aucun commit direct sur `main`.
+3. Rédiger l’interface et le suivi en français. Suivre le [modèle de PR](.github/pull_request_template.md),
+   inclure `Closes #<numéro>`, les tests réellement exécutés et les limites constatées.
+   Citer la documentation officielle quand une décision en dépend.
+4. Relire le diff, vérifier la compatibilité avec `main` et attendre la réussite des contrôles sur
+   le dernier commit. En cas d’échec, lire les journaux. Corriger la cause ou relancer la tâche si
+   l’infrastructure est indisponible. Ne pas désactiver de test ni contourner les protections du dépôt.
+5. Fusionner la version vérifiée, contrôler le résultat sur `main` et signaler brièvement ce qui
+   a changé, les vérifications faites et les éventuels points en attente.
 
 ## App Apple
 
