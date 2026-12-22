@@ -21,6 +21,11 @@ d’interface et les mises à jour compatibles des dépendances.
   ou une mise en production. Respecter toute demande explicite de relecture avant fusion.
 - Si un accord manque, poser une question courte avec la recommandation et ses conséquences.
   Continuer le reste du travail. Ne pas redemander une décision déjà prise pour le même périmètre.
+- Faire soi-même les vérifications disponibles sur Mac et simulateur. Quand seul le propriétaire
+  peut vérifier un point sur son appareil, lui donner une manipulation courte et le résultat attendu.
+
+Par exemple, rétablir les six minutes prévues pour « Moyen » sur une nouvelle carte est un correctif
+courant. Choisir un autre délai pour les cartes déjà étudiées demande une décision du propriétaire.
 
 ## De l’issue à la fusion
 
