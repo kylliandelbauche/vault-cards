@@ -1,5 +1,5 @@
 import { Page, Preloader } from 'konsta/react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { GLASS_PRIMARY, GlassButton } from '../../components/GlassButton'
 import { DiscardDialog } from '../../components/SheetBar'
 import { BarTitle, EDGES, TopBar, type SyncIndicator } from '../../components/TopBar'
@@ -70,6 +70,12 @@ export function ProfileScreen({ deps, data, sync, view, backLabel = 'Accueil', o
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const pseudoInput = useRef<HTMLInputElement>(null)
+  // Le bouton désactivé pendant l’envoi peut perdre le focus. Garder Échap dans le formulaire
+  // après un échec, sauf si l’utilisateur a déjà choisi un autre contrôle.
+  useLayoutEffect(() => {
+    if (error && document.activeElement === document.body) pseudoInput.current?.focus()
+  }, [error])
   // Pseudo en cours de modification (#88) : retour du navigateur / geste iOS = même confirmation que la flèche.
   // Inactif sous un formulaire (celui-ci a son propre garde).
   const dirty = editing && !view && draft.trim() !== (user?.pseudo ?? '')
@@ -123,6 +129,7 @@ export function ProfileScreen({ deps, data, sync, view, backLabel = 'Accueil', o
                 {editing ? (
                   <form onSubmit={e => void savePseudo(e)} onKeyDown={e => { if (e.key === 'Escape') stopEdit() }} noValidate className="flex w-full items-center gap-1">
                     <input
+                      ref={pseudoInput}
                       aria-label="Pseudo"
                       name="pseudo"
                       autoComplete="nickname"

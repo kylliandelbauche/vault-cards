@@ -215,6 +215,35 @@ describe('Profil : pseudo (#83)', () => {
     expect(screen.getByText('Kyllian')).toBeTruthy()
     expect(fake.auth.updateUser).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['perdu', 'déplacé sur Annuler'])('échec différé, focus %s pendant l’enregistrement du pseudo', async focus => {
+    const fake = fakeClient({ id: USER_ID, email: EMAIL, user_metadata: { pseudo: 'Camille' } })
+    let fail!: () => void
+    fake.auth.updateUser.mockReturnValueOnce(new Promise(resolve => {
+      fail = () => resolve(failWith('unexpected_failure', 500))
+    }))
+    const { user } = renderApp(fake.client)
+    await openProfile(user)
+    await user.click(screen.getByRole('button', { name: 'Modifier le pseudo' }))
+    const input = screen.getByLabelText('Pseudo') as HTMLInputElement
+    await user.type(input, 'x')
+    const save = screen.getByRole('button', { name: 'Enregistrer le pseudo' })
+    const cancel = screen.getByRole('button', { name: 'Annuler' })
+    await user.click(save)
+    expect(save.hasAttribute('disabled')).toBe(true)
+    // Simuler la perte de focus du bouton désactivé sans dépendre de la cadence de rendu de jsdom.
+    if (focus === 'perdu') save.blur()
+    else cancel.focus()
+    expect(document.activeElement).toBe(focus === 'perdu' ? document.body : cancel)
+    await act(async () => { fail() })
+    expect(screen.getByRole('alert').textContent).toBe("Le pseudo n'a pas pu être enregistré. Réessaie.")
+    expect(input.value).toBe('Camillex')
+    expect(document.activeElement).toBe(focus === 'perdu' ? input : cancel)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByLabelText('Pseudo')).toBeNull()
+    expect(screen.getByText('Camille')).toBeTruthy()
+    expect(fake.auth.updateUser).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('Profil : changer l’e-mail (#83)', () => {
