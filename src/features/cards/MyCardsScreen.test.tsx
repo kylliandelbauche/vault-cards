@@ -41,11 +41,37 @@ const row = (front: string) => within(list()).getByText(front).closest('li')!
 const face = (li: HTMLElement) => li.querySelector<HTMLElement>('.list-card')!
 const deleteAction = (li: HTMLElement) => li.querySelector<HTMLButtonElement>('.delete-action')
 const TOUCH = { pointerId: 7, pointerType: 'touch', isPrimary: true }
-/** Glissement horizontal au doigt depuis x = 300 jusqu'aux positions données, puis relâché. */
-function swipe(el: HTMLElement, xs: number[], pointer: object = TOUCH) {
+
+// Les événements synthétiques ne créent pas de doigt actif dans jsdom.
+// Seule la cible du geste simule la capture, dont on vérifie l’identifiant.
+function startGesture(el: HTMLElement, pointer = TOUCH) {
+  const capture = vi.fn<HTMLElement['setPointerCapture']>()
+  el.setPointerCapture = capture
   fireEvent.pointerDown(el, { ...pointer, clientX: 300, clientY: 100 })
+  return capture
+}
+
+/** Glissement horizontal au doigt depuis x = 300 jusqu'aux positions données, puis relâché. */
+function swipe(el: HTMLElement, xs: number[], pointer = TOUCH) {
+  const capture = startGesture(el, pointer)
   for (const x of xs) fireEvent.pointerMove(el, { ...pointer, clientX: x, clientY: 101 })
   fireEvent.pointerUp(el, { ...pointer, clientX: xs.at(-1), clientY: 101 })
+  return capture
+}
+
+// Comparer le déplacement et la découpe indépendamment de la sérialisation des zéros CSS.
+function expectReveal(li: HTMLElement, x: number, leftInset: number) {
+  const actual = new DOMMatrixReadOnly(face(li).style.transform)
+  expect(actual.toFloat64Array()).toEqual(new DOMMatrixReadOnly().translate(x, 0).toFloat64Array())
+  const expected = document.createElement('div').style
+  expected.clipPath = `inset(0 0 0 ${leftInset}px round 22px)`
+  expect(expected.clipPath).not.toBe('')
+  expect(deleteAction(li)?.style.clipPath).toBe(expected.clipPath)
+}
+
+// jsdom expose matchMedia mais n’anime pas les transitions CSS.
+function finishSlide(li: HTMLElement) {
+  fireEvent.transitionEnd(face(li), { propertyName: 'transform' })
 }
 
 describe('MyCardsScreen (#80)', () => {
@@ -199,11 +225,10 @@ describe('MyCardsScreen (#80)', () => {
     await waitFor(() => expect(fronts()).toHaveLength(5))
     const li = row('Que garantit la RLS ?')
     expect(deleteAction(li)).toBeNull()
-    swipe(face(li), [280, 190])
-    expect(face(li).style.transform).toBe('translate3d(-92px,0,0)')
-    const reveal = deleteAction(li)!
-    expect(reveal.style.clipPath).toBe('inset(0 0 0 0px round 22px)') // entièrement dégagé
-    await user.click(reveal)
+    const capture = swipe(face(li), [280, 190])
+    expect(capture).toHaveBeenCalledExactlyOnceWith(TOUCH.pointerId)
+    expectReveal(li, -92, 0) // entièrement dégagé
+    await user.click(deleteAction(li)!)
     const dialog = screen.getByRole('alertdialog', { name: 'Cette carte disparaîtra de tes révisions.' })
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer la carte' }))
     await waitFor(() => expect(fronts()).toHaveLength(4))
@@ -219,14 +244,33 @@ describe('MyCardsScreen (#80)', () => {
     await waitFor(() => expect(fronts()).toHaveLength(5))
     const li = row('Que garantit la RLS ?')
     const f = face(li)
-    fireEvent.pointerDown(f, { ...TOUCH, clientX: 300, clientY: 100 })
+    const capture = startGesture(f)
     fireEvent.pointerMove(f, { ...TOUCH, clientX: 280, clientY: 101 }) // axe horizontal choisi : bouton monté
     fireEvent.pointerMove(f, { ...TOUCH, clientX: 270, clientY: 101 })
-    expect(f.style.transform).toBe('translate3d(-30px,0,0)')
-    expect(deleteAction(li)!.style.clipPath).toBe('inset(0 0 0 50px round 22px)') // 30 px de droite seulement
+    expect(capture).toHaveBeenCalledExactlyOnceWith(TOUCH.pointerId)
+    expectReveal(li, -30, 50) // 30 px de droite seulement
     fireEvent.pointerUp(f, { ...TOUCH, clientX: 270, clientY: 101 }) // avant la moitié : se referme
     expect(f.style.transform).toBe('')
+    expect(deleteAction(li)).not.toBeNull() // encore présent pendant le retour animé
+    finishSlide(li)
     expect(deleteAction(li)).toBeNull()
+  })
+
+  it('sans animation, un geste annulé referme la carte immédiatement', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue(window.matchMedia('not all'))
+    try {
+      renderScreen()
+      await waitFor(() => expect(fronts()).toHaveLength(5))
+      const li = row('Que garantit la RLS ?')
+      const f = face(li)
+      startGesture(f)
+      fireEvent.pointerMove(f, { ...TOUCH, clientX: 280, clientY: 101 }) // monte le bouton
+      fireEvent.pointerMove(f, { ...TOUCH, clientX: 240, clientY: 101 })
+      expectReveal(li, -60, 20)
+      fireEvent.pointerCancel(f, TOUCH)
+      expect(f.style.transform).toBe('')
+      expect(deleteAction(li)).toBeNull()
+    } finally { media.mockRestore() }
   })
 
   it('glissement vertical : défilement, rien ne s’ouvre même si le doigt part ensuite à l’horizontale', async () => {
@@ -234,9 +278,10 @@ describe('MyCardsScreen (#80)', () => {
     await waitFor(() => expect(fronts()).toHaveLength(5))
     const li = row('Que garantit la RLS ?')
     const f = face(li)
-    fireEvent.pointerDown(f, { ...TOUCH, clientX: 300, clientY: 100 })
+    const capture = startGesture(f)
     fireEvent.pointerMove(f, { ...TOUCH, clientX: 296, clientY: 160 }) // vertical : laissé au navigateur
     fireEvent.pointerMove(f, { ...TOUCH, clientX: 150, clientY: 165 })
+    expect(capture).not.toHaveBeenCalled()
     expect(f.style.transform).toBe('') // la carte n'a jamais suivi le doigt
     fireEvent.pointerUp(f, { ...TOUCH, clientX: 150, clientY: 165 })
     expect(f.style.transform).toBe('')
@@ -247,7 +292,8 @@ describe('MyCardsScreen (#80)', () => {
     renderScreen()
     await waitFor(() => expect(fronts()).toHaveLength(5))
     const li = row('Que garantit la RLS ?')
-    swipe(face(li), [280, 150], { pointerId: 1, pointerType: 'mouse', isPrimary: true })
+    const capture = swipe(face(li), [280, 150], { pointerId: 1, pointerType: 'mouse', isPrimary: true })
+    expect(capture).not.toHaveBeenCalled()
     expect(face(li).style.transform).toBe('')
     expect(deleteAction(li)).toBeNull()
   })
@@ -259,8 +305,10 @@ describe('MyCardsScreen (#80)', () => {
     const b = row('Que mesure la stabilité ?')
     swipe(face(a), [280, 190])
     expect(deleteAction(a)).not.toBeNull()
-    swipe(face(b), [280, 190], { ...TOUCH, pointerId: 9 })
+    const capture = swipe(face(b), [280, 190], { ...TOUCH, pointerId: 9 })
+    expect(capture).toHaveBeenCalledExactlyOnceWith(9)
     expect(deleteAction(b)).not.toBeNull()
+    finishSlide(a)
     expect(deleteAction(a)).toBeNull()
     expect(face(a).style.transform).toBe('')
   })
@@ -271,13 +319,16 @@ describe('MyCardsScreen (#80)', () => {
     const a = row('Que garantit la RLS ?')
     swipe(face(a), [280, 190])
     await user.click(within(row('Que mesure la stabilité ?')).getByText('Que mesure la stabilité ?')) // autre carte
+    finishSlide(a)
     expect(deleteAction(a)).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Modifier la carte' })).toBeNull()
     swipe(face(a), [280, 190], { ...TOUCH, pointerId: 11 })
     await user.click(screen.getByRole('searchbox')) // hors de la liste
+    finishSlide(a)
     expect(deleteAction(a)).toBeNull()
     swipe(face(a), [280, 190], { ...TOUCH, pointerId: 12 })
     await user.click(within(a).getByText('Que garantit la RLS ?')) // la carte ouverte elle-même
+    finishSlide(a)
     expect(deleteAction(a)).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Modifier la carte' })).toBeNull()
     await user.click(within(a).getByText('Que garantit la RLS ?')) // refermée : un tap ouvre bien « Modifier »

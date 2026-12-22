@@ -1,7 +1,7 @@
-import { fsrs, createEmptyCard, Rating as F, State, type Card as FsrsCard, type Grade } from 'ts-fsrs'
+import { createEmptyCard, Rating as F, State, type Card as FsrsCard, type Grade } from 'ts-fsrs'
+import { scheduler } from '../../shared/fsrs'
 import type { Rating, Review } from './types'
 
-const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false })
 const toGrade = (r: Rating): Grade => (r === 1 ? F.Again : r === 2 ? F.Hard : F.Good)
 
 export type { FsrsCard }
