@@ -1,7 +1,8 @@
 # Contribuer à Vault Cards
 
 L’app principale est l’app SwiftUI pour Mac et iPhone dans [apple/](apple/README.md).
-La PWA à la racine reste en service. Les deux applications partagent les règles de révision.
+La PWA à la racine est archivée. Ne pas la redéployer. Conserver l’[export vers Apple](docs/retrait-pwa.md)
+et les tests qui vérifient les échéances du moteur Swift.
 Traiter en priorité la révision, puis la création et l’édition, la génération assistée et les tags.
 
 ## Travailler sur une modification

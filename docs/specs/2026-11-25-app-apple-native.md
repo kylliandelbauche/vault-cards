@@ -8,8 +8,8 @@ Une app SwiftUI pour iPhone et Mac, open source, **utilisable seule, sans compte
 vivent sur l'appareil. Si l'utilisateur le veut, il choisit un dossier de son cloud de fichiers (iCloud Drive, Google
 Drive…) et ses appareils se synchronisent à travers ce dossier. Windows et Android viendront plus tard.
 
-La PWA actuelle (React + Supabase, spec `2026-10-12-vault-cards-design.md`) reste en service tant que l'app native n'est
-pas prête. Les deux ne partagent pas de données (une tranche d'import est prévue).
+La PWA historique (React et Supabase) est archivée depuis la décision du 22 décembre 2026.
+Le [transfert vers Apple](../retrait-pwa.md) est ponctuel. Les deux applications ne synchronisent pas leurs bases entre elles.
 
 ## Choix et sources
 

@@ -15,8 +15,8 @@ Spec : `docs/specs/2026-11-25-app-apple-native.md` · Plan : `docs/plans/2026-11
   écrit `VaultCards/` (format v1 de la spec) ; la base locale reste hors de ce dossier. Au premier plan, l'app
   surveille le dossier (`NSFilePresenter`) : un changement d'un autre appareil est lu en quelques secondes, sinon à la
   synchro de secours, une par minute.
-- Import depuis la PWA : sur le Mac, `node tools/export/cli.ts <dossier choisi dans l'app>` (lit Supabase avec la clé
-  secrète de `.env.local`, sans rien y modifier) ; l'app reçoit cartes et historique à sa synchro suivante.
+- Pour reprendre les données de l’ancienne PWA, suivre le [guide de transfert](../docs/retrait-pwa.md).
+  L’export lit les cartes et révisions synchronisées avec Supabase. Il est indépendant de l’installation de l’app.
 - Sur l’accueil, « Nouvelles cartes » et le menu « + » proposent les mêmes choix. « À la main » ouvre l’éditeur
   sans clé. Fichier, Photo, Texte et Vocal ouvrent « Générer ». Sans clé, l’app propose d’ouvrir « Réglages ».
 - Pour générer depuis une note, enregistrer sa clé API Anthropic dans « Réglages » (trousseau de l’appareil).
