@@ -391,11 +391,14 @@ describe('MyCardsScreen (#80)', () => {
   })
 
   it('affichage par tranches : 80 cartes, préchargement sur le conteneur qui défile (root + marge), puis la suite', async () => {
-    const observers: { cb: IntersectionObserverCallback; options?: IntersectionObserverInit }[] = []
+    const observers: { cb: IntersectionObserverCallback; options?: IntersectionObserverInit; target: Element }[] = []
+    const onDisconnect = vi.fn()
     vi.stubGlobal('IntersectionObserver', class {
-      constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) { observers.push({ cb, options }) }
-      observe() {}
-      disconnect() {}
+      observe: (target: Element) => void
+      constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        this.observe = target => observers.push({ cb, options, target })
+      }
+      disconnect = onDisconnect
     })
     try {
       await db.cards.bulkPut(Array.from({ length: 300 }, (_, i) => ({
@@ -404,13 +407,20 @@ describe('MyCardsScreen (#80)', () => {
       renderScreen()
       await waitFor(() => expect(subtitle()).toBe('305 cartes'))
       expect(fronts()).toHaveLength(80)
-      const last = observers.at(-1)!
-      expect(last.options?.rootMargin).toBe('800px 0px')
-      expect(last.options?.root).toBe(list().closest('main')!.parentElement) // la Page Konsta, qui défile
-      act(() => last.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
+      // Le sous-titre peut être visible avant l'effet qui installe l'observateur de la tranche.
+      await waitFor(() => expect(observers).toHaveLength(1))
+      expect(observers[0].options?.rootMargin).toBe('800px 0px')
+      expect(observers[0].options?.root).toBe(list().closest('main')!.parentElement) // la Page Konsta, qui défile
+      expect(observers[0].target).toBe(list().nextElementSibling)
+      act(() => observers[0].cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
       expect(fronts()).toHaveLength(240)
-      act(() => observers.at(-1)!.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
+      await waitFor(() => expect(observers).toHaveLength(2))
+      expect(onDisconnect).toHaveBeenCalledTimes(1)
+      expect(observers[1].target).toBe(list().nextElementSibling)
+      act(() => observers[1].cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
       expect(fronts()).toHaveLength(305)
+      await waitFor(() => expect(onDisconnect).toHaveBeenCalledTimes(2))
+      expect(observers[1].target.isConnected).toBe(false)
     } finally {
       vi.unstubAllGlobals()
     }
