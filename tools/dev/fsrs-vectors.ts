@@ -1,14 +1,14 @@
 /**
  * Vecteurs de test FSRS pour l'app native (#156) : des historiques de révisions déterministes passés dans `ts-fsrs` avec
- * les réglages de l'app (src/lib/scheduler.ts). Le port Swift (apple/VaultCardsCore) doit retrouver exactement les
+ * les réglages de l'app (shared/fsrs.ts). Le port Swift (apple/VaultCardsCore) doit retrouver exactement les
  * mêmes états. Usage : `node tools/dev/fsrs-vectors.ts` (réécrit le fichier) ; la CI vérifie qu'il est à jour.
  */
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { fsrs, createEmptyCard, Rating, type Card, type Grade } from 'ts-fsrs'
+import { createEmptyCard, Rating, type Card, type Grade } from 'ts-fsrs'
+import { fsrsSettings, scheduler } from '../../shared/fsrs.ts'
 
 const OUT = fileURLToPath(new URL('../../apple/VaultCardsCore/Tests/VaultCardsCoreTests/Fixtures/fsrs-vectors.json', import.meta.url))
-const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false })
 const grades: Grade[] = [Rating.Again, Rating.Hard, Rating.Good]
 
 /** Générateur pseudo-aléatoire déterministe (LCG 32 bits) : mêmes vecteurs à chaque exécution. */
@@ -54,4 +54,4 @@ for (let n = 0; n < 60; n++) {
   sequences.push({ steps, preview_at: at, preview: grades.map(g => preview[g].card.due.getTime()) })
 }
 
-writeFileSync(OUT, `${JSON.stringify({ generator: 'ts-fsrs', settings: { request_retention: 0.9, enable_fuzz: false }, sequences }, null, 1)}\n`)
+writeFileSync(OUT, `${JSON.stringify({ generator: 'ts-fsrs', settings: fsrsSettings, sequences }, null, 1)}\n`)

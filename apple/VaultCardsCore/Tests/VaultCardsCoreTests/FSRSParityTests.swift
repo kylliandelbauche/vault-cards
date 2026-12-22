@@ -55,6 +55,22 @@ final class FSRSParityTests: XCTestCase {
         XCTAssertEqual(stateFromReviews(reviews).due, seq.steps.last!.card.due)
     }
 
+    /// Mêmes historiques que dans src/lib/scheduler.test.ts. L’arrondi porte sur le délai, pas sur l’heure.
+    func testHardPreviewAndReviewKeepWholeMinutes() throws {
+        let now = try XCTUnwrap(ISOTimestamp.parse("2026-10-12T10:00:17.123Z"))
+        let cases: [([Rating], Millis)] = [([], 6), ([.again], 6), ([.good], 6), ([.good, .good, .again], 15)]
+        for (history, minutes) in cases {
+            let reviews = history.enumerated().map { index, rating in
+                Review(id: "r\(index)", cardId: "c1", rating: rating,
+                       reviewedAt: now - Millis(history.count - index) * 86_400_000)
+            }
+            let due = now + minutes * 60_000
+            let hard = Review(id: "hard", cardId: "c1", rating: .hard, reviewedAt: now)
+            XCTAssertEqual(previewDue(stateFromReviews(reviews), now: now)[.hard], due, "historique \(history)")
+            XCTAssertEqual(stateFromReviews(reviews + [hard]).due, due, "historique \(history)")
+        }
+    }
+
     func testJsRoundMatchesJavaScript() {
         XCTAssertEqual(jsRound(2.5), 3)
         XCTAssertEqual(jsRound(-2.5), -2)
