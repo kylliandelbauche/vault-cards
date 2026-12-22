@@ -391,13 +391,14 @@ describe('MyCardsScreen (#80)', () => {
   })
 
   it('affichage par tranches : 80 cartes, préchargement sur le conteneur qui défile (root + marge), puis la suite', async () => {
-    const observers: { cb: IntersectionObserverCallback; options?: IntersectionObserverInit }[] = []
+    const observers: { cb: IntersectionObserverCallback; options?: IntersectionObserverInit; target: Element }[] = []
+    const onDisconnect = vi.fn()
     vi.stubGlobal('IntersectionObserver', class {
-      observe: () => void
+      observe: (target: Element) => void
       constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-        this.observe = () => observers.push({ cb, options })
+        this.observe = target => observers.push({ cb, options, target })
       }
-      disconnect() {}
+      disconnect = onDisconnect
     })
     try {
       await db.cards.bulkPut(Array.from({ length: 300 }, (_, i) => ({
@@ -410,11 +411,16 @@ describe('MyCardsScreen (#80)', () => {
       await waitFor(() => expect(observers).toHaveLength(1))
       expect(observers[0].options?.rootMargin).toBe('800px 0px')
       expect(observers[0].options?.root).toBe(list().closest('main')!.parentElement) // la Page Konsta, qui défile
+      expect(observers[0].target).toBe(list().nextElementSibling)
       act(() => observers[0].cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
       expect(fronts()).toHaveLength(240)
       await waitFor(() => expect(observers).toHaveLength(2))
+      expect(onDisconnect).toHaveBeenCalledTimes(1)
+      expect(observers[1].target).toBe(list().nextElementSibling)
       act(() => observers[1].cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
       expect(fronts()).toHaveLength(305)
+      await waitFor(() => expect(onDisconnect).toHaveBeenCalledTimes(2))
+      expect(observers[1].target.isConnected).toBe(false)
     } finally {
       vi.unstubAllGlobals()
     }
