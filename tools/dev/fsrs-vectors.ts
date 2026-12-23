@@ -1,9 +1,9 @@
 /**
  * Vecteurs de test FSRS pour l'app native (#156) : des historiques de révisions déterministes passés dans `ts-fsrs` avec
  * les réglages de l'app (shared/fsrs.ts). Le port Swift (apple/VaultCardsCore) doit retrouver exactement les
- * mêmes états. Usage : `node tools/dev/fsrs-vectors.ts` (réécrit le fichier) ; la CI vérifie qu'il est à jour.
+ * mêmes états. Ajouter `--check` pour comparer les vecteurs sans réécrire le fichier de référence.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createEmptyCard, Rating, type Card, type Grade } from 'ts-fsrs'
 import { fsrsSettings, scheduler } from '../../shared/fsrs.ts'
@@ -54,4 +54,9 @@ for (let n = 0; n < 60; n++) {
   sequences.push({ steps, preview_at: at, preview: grades.map(g => preview[g].card.due.getTime()) })
 }
 
-writeFileSync(OUT, `${JSON.stringify({ generator: 'ts-fsrs', settings: fsrsSettings, sequences }, null, 1)}\n`)
+const vectors = `${JSON.stringify({ generator: 'ts-fsrs', settings: fsrsSettings, sequences }, null, 1)}\n`
+if (process.argv.includes('--check')) {
+  if (readFileSync(OUT, 'utf8') !== vectors) throw new Error('Les vecteurs FSRS diffèrent de la référence Swift.')
+} else {
+  writeFileSync(OUT, vectors)
+}

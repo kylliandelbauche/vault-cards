@@ -6,9 +6,3 @@ updates:
       interval: weekly
     # PWA archivée. Conserver les correctifs de sécurité sans les lots de mises à jour périodiques.
     open-pull-requests-limit: 0
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 7

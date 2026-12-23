@@ -83,10 +83,12 @@ Les propositions arrivent en brouillons. Vous pouvez les corriger, les accepter 
 ## Développer et contribuer
 
 Le produit principal se trouve dans [`apple/`](apple/README.md).
-Le cœur Swift peut être testé depuis la racine du dépôt sans lancer l’interface.
+Depuis la racine du dépôt, lancez les vérifications sur votre Mac avec Xcode et XcodeGen.
+Le script teste le cœur Swift et la reprise SwiftData, puis compile pour Mac et simulateur iOS.
+Il préserve vos réglages de signature. Ajoutez `all` pour inclure l’archive web avec Node 24.
 
 ```sh
-(cd apple/VaultCardsCore && swift test)
+./tools/dev/check.sh
 ```
 
 Consultez les [règles de contribution](AGENTS.md), la [spécification native](docs/specs/2026-11-25-app-apple-native.md)
@@ -102,8 +104,7 @@ Les sources web restent disponibles pour le transfert et la vérification des é
 Pour lancer les contrôles de l’archive, utilisez Node 24 depuis la racine du dépôt.
 
 ```sh
-npm ci
-npm run lint && npm run typecheck && npm test && npm run build
+./tools/dev/check.sh web
 ```
 
 [Spécification web](docs/specs/2026-10-12-vault-cards-design.md) · [Sécurité](docs/security-checklist.md) · [Restauration](docs/restore.md) · [Outil de création pour la PWA](skill/flashcards/SKILL.md)
