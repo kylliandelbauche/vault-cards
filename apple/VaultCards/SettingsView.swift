@@ -8,7 +8,7 @@ struct SettingsView: View {
     @State private var keyInput = ""
     @State private var replacing = false
     @State private var confirmingDelete = false
-    @State private var message: String?
+    @State private var message: (saved: Bool, text: String)?
 
     var body: some View {
         NavigationStack {
@@ -22,13 +22,15 @@ struct SettingsView: View {
                         }
                         Button("Supprimer la clé", role: .destructive) { confirmingDelete = true }
                     } else {
-                        SecureField("Clé API Anthropic", text: $keyInput)
+                        SecureField("Clé API Anthropic", text: $keyInput, prompt: Text("sk-ant-…"))
+                            .accessibilityLabel("Clé API Anthropic")
                             .textContentType(.password)
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
                             #endif
                             .onSubmit(save)
+                            .onChange(of: keyInput) { if !keyInput.isEmpty { message = nil } }
                         HStack {
                             Button(aiKey.checking ? "Vérification…" : "Enregistrer la clé", action: save)
                                 .disabled(aiKey.checking || keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -46,7 +48,8 @@ struct SettingsView: View {
                         }
                     }
                     if let message {
-                        Text(message).foregroundStyle(.secondary)
+                        Label(message.text, systemImage: message.saved ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .foregroundStyle(message.saved ? AnyShapeStyle(.secondary) : AnyShapeStyle(Palette.error))
                     }
                 } header: {
                     Text("Clé IA")
@@ -82,7 +85,7 @@ struct SettingsView: View {
         let input = keyInput
         Task {
             let result = await aiKey.save(input)
-            message = result.message
+            message = (result.saved, result.message)
             if result.saved {
                 keyInput = ""
                 replacing = false

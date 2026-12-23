@@ -9,6 +9,7 @@ struct CardsView: View {
     @Query private var storedReviews: [StoredReview]
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
+    @Environment(Notices.self) private var notices
     @State private var search = ""
     @State private var document: String?
     @State private var editing: Editing?
@@ -43,45 +44,57 @@ struct CardsView: View {
         let byId = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let filtered = document != nil || !search.trimmingCharacters(in: .whitespaces).isEmpty
         return NavigationStack {
-            List {
-                if !index.documents.isEmpty {
-                    Section {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                chip("Tous", selected: document == nil) { document = nil }
-                                ForEach(index.documents, id: \.label) { doc in
-                                    chip("\(doc.label) · \(doc.count)", selected: document == doc.label) {
-                                        document = document == doc.label ? nil : doc.label
-                                    }
-                                    .accessibilityLabel("\(doc.label), \(doc.count) carte\(doc.count > 1 ? "s" : "")")
+            Group {
+                #if os(macOS)
+                // Des blocs comme sur l'accueil. Une liste Mac n'a pas de bordure et se lit comme du texte.
+                PageColumn {
+                    if !index.documents.isEmpty { filters(index.documents) }
+                    LazyVStack(spacing: Space.s) {
+                        ForEach(shown, id: \.card.id) { item in
+                            if let card = byId[item.card.id] {
+                                row(card, item.card.displayTags)
+                                    .buttonStyle(CardButtonStyle(padding: Space.m, radius: Radius.field))
+                            }
+                        }
+                    }
+                }
+                #else
+                List {
+                    if !index.documents.isEmpty {
+                        Section {
+                            filters(index.documents)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
+                        }
+                    }
+                    ForEach(shown, id: \.card.id) { item in
+                        if let card = byId[item.card.id] {
+                            row(card, item.card.displayTags)
+                                .buttonStyle(.plain)
+                                .swipeActions {
+                                    Button("Supprimer", role: .destructive) { delete(card) }
                                 }
-                            }
                         }
                     }
                 }
-                ForEach(shown, id: \.card.id) { item in
-                    if let card = byId[item.card.id] {
-                        Button {
-                            editing = .card(card)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(card.front).lineLimit(2)
-                                Text(item.card.displayTags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions {
-                            Button("Supprimer", role: .destructive) { delete(card) }
-                        }
-                        .contextMenu {
-                            Button("Supprimer", role: .destructive) { delete(card) }
-                        }
-                    }
-                }
+                #endif
             }
             .overlay {
                 if shown.isEmpty {
-                    ContentUnavailableView(filtered ? "Aucun résultat" : "Aucune carte", systemImage: "rectangle.stack")
+                    if filtered {
+                        ContentUnavailableView("Aucun résultat", systemImage: "magnifyingglass",
+                                               description: Text("Essaie un autre mot ou affiche tous les documents."))
+                    } else {
+                        ContentUnavailableView {
+                            Label("Aucune carte", systemImage: "rectangle.stack")
+                        } description: {
+                            Text("Tes cartes apparaîtront ici. Tu pourras les chercher et les modifier.")
+                        } actions: {
+                            Button("Créer une carte", systemImage: "plus") { editing = .new }
+                                .controlSize(.large)
+                                .modifier(PrimaryStyle())
+                        }
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -94,9 +107,11 @@ struct CardsView: View {
                                          scope: Set(picked.map(\.id)))
                     } label: {
                         Text("Étudier \(shown.count == 1 ? "cette carte" : "ces \(shown.count) cartes")")
-                            .frame(maxWidth: .infinity)
+                            #if os(iOS)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            #endif
                     }
-                    .buttonStyle(.borderedProminent)
+                    .modifier(PrimaryStyle())
                     .controlSize(.large)
                     .padding()
                 }
@@ -127,6 +142,40 @@ struct CardsView: View {
         }
     }
 
+    private func filters(_ documents: [MyCards.Document]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Space.s) {
+                chip("Tous", selected: document == nil) { document = nil }
+                ForEach(documents, id: \.label) { doc in
+                    chip("\(doc.label) · \(doc.count)", selected: document == doc.label) {
+                        document = document == doc.label ? nil : doc.label
+                    }
+                    .accessibilityLabel("\(doc.label), \(doc.count) carte\(doc.count > 1 ? "s" : "")")
+                }
+            }
+        }
+    }
+
+    private func row(_ card: StoredCard, _ tags: [String]) -> some View {
+        Button {
+            editing = .card(card)
+        } label: {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(card.front).font(.headline).lineLimit(2)
+                Text(card.back).foregroundStyle(.secondary).lineLimit(1)
+                Text(tags.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityHint("Modifier la carte")
+        .contextMenu {
+            Button("Modifier", systemImage: "pencil") { editing = .card(card) }
+            Button("Supprimer", systemImage: "trash", role: .destructive) { delete(card) }
+        }
+    }
+
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(title).lineLimit(1) }
             .buttonStyle(.bordered)
@@ -134,106 +183,7 @@ struct CardsView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// Suppression douce : la carte garde son historique de révisions.
     private func delete(_ card: StoredCard) {
-        card.deletedAt = .now
-        card.touch()
-        try? context.save()
-        sync.soon(context)
-    }
-}
-
-struct CardEditor: View {
-    let card: StoredCard?
-
-    @Environment(\.modelContext) private var context
-    @Environment(SyncService.self) private var sync
-    @Environment(\.dismiss) private var dismiss
-    @State private var front = ""
-    @State private var back = ""
-    @State private var tags: [String] = []
-    @State private var message: String?
-    @State private var pickingTags = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Question") {
-                    TextField("Question", text: $front, axis: .vertical).lineLimit(2...6)
-                }
-                Section("Réponse") {
-                    TextField("Réponse", text: $back, axis: .vertical).lineLimit(3...10)
-                }
-                Section {
-                    if tags.isEmpty {
-                        Text("Aucun tag.").foregroundStyle(.secondary)
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(tags, id: \.self) { name in
-                                    Text(name).font(.callout).padding(.horizontal, 10).padding(.vertical, 4)
-                                        .background(.quaternary, in: Capsule())
-                                }
-                            }
-                        }
-                    }
-                    Button(tags.isEmpty ? "Ajouter des tags" : "Modifier les tags") { pickingTags = true }
-                } header: {
-                    Text("Tags")
-                } footer: {
-                    Text("1 à \(Tags.maxPerCard) tags. Le premier est le principal.")
-                }
-                if let message {
-                    Text(message).foregroundStyle(.red)
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle(card == nil ? "Nouvelle carte" : "Modifier")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Annuler") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Enregistrer") { save() }
-                }
-            }
-            .sheet(isPresented: $pickingTags) {
-                TagPickerView(initial: tags) { tags = $0; message = nil }
-            }
-            .onAppear {
-                guard let card else { return }
-                front = card.front
-                back = card.back
-                tags = card.tags
-            }
-        }
-        #if os(macOS)
-        .frame(minWidth: 440, minHeight: 420)
-        #endif
-    }
-
-    private func save() {
-        let f = front.trimmingCharacters(in: .whitespacesAndNewlines)
-        let b = back.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
-            guard !f.isEmpty else { throw CardDraftError.emptyFront }
-            guard !b.isEmpty else { throw CardDraftError.emptyBack }
-            let names = try validateTags(tags)
-            if let card {
-                card.front = f
-                card.back = b
-                card.tags = names
-                card.touch()
-            } else {
-                let now = Date.now
-                context.insert(StoredCard(Card(id: UUID().uuidString.lowercased(), source: .manual, front: f, back: b,
-                                               tags: names, createdAt: now.millis), updatedAt: now))
-            }
-            try context.save()
-            sync.soon(context)
-            dismiss()
-        } catch {
-            message = error.localizedDescription
-        }
+        CardActions.delete(card, as: "Carte supprimée", context, sync, notices)
     }
 }

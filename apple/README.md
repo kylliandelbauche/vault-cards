@@ -8,9 +8,10 @@ Spec : `docs/specs/2026-11-25-app-apple-native.md` · Plan : `docs/plans/2026-11
 - `VaultCards/` + `project.yml` : app SwiftUI Mac + iPhone. Ouvrir dans Xcode :
   `brew install xcodegen && cd apple && xcodegen && open VaultCards.xcodeproj`, choisir son équipe dans
   « Signing & Capabilities », puis lancer sur l'iPhone ou le Mac.
-- Pour tester les raccourcis de création dans Xcode, sélectionner le schéma `VaultCards`, un simulateur iPhone
-  sans clé API, puis **Product → Test** (⌘U). Les tests ouvrent l’éditeur sans enregistrer et vérifient l’accès
-  aux réglages depuis les quatre sources IA.
+- Pour lancer les tests d’interface dans Xcode, sélectionner le schéma `VaultCards`, un simulateur iPhone, puis
+  **Product → Test** (⌘U). Ils utilisent une base en mémoire, sans toucher aux cartes du simulateur.
+- Pour voir l’app avec des cartes fictives, lancer une version Debug avec `-demo` (`-demo-empty` : sans carte,
+  `-demo-key` : comme si une clé IA était enregistrée). Les vraies cartes et la vraie clé ne sont pas touchées.
 - Synchro : onglet « Synchro », choisir le même dossier (iCloud Drive, Google Drive…) sur chaque appareil. L'app y
   écrit `VaultCards/` (format v1 de la spec) ; la base locale reste hors de ce dossier. Au premier plan, l'app
   surveille le dossier (`NSFilePresenter`) : un changement d'un autre appareil est lu en quelques secondes, sinon à la
@@ -19,10 +20,9 @@ Spec : `docs/specs/2026-11-25-app-apple-native.md` · Plan : `docs/plans/2026-11
   L’export lit les cartes et révisions synchronisées avec Supabase. Il est indépendant de l’installation de l’app.
 - Sur l’accueil, « Nouvelles cartes » et le menu « + » proposent les mêmes choix. « À la main » ouvre l’éditeur
   sans clé. Fichier, Photo, Texte et Vocal ouvrent « Générer ». Sans clé, l’app propose d’ouvrir « Réglages ».
-- Pour générer depuis une note, enregistrer sa clé API Anthropic dans « Réglages » (trousseau de l’appareil).
-  Choisir un fichier Markdown ou texte, puis confirmer l’envoi à Anthropic. Les cartes proposées arrivent en
-  brouillons à accepter, modifier ou rejeter.
-- Boîte de réception : même onglet, écrire, dicter (transcrit sur l'appareil) ou joindre une photo, puis « Envoyer à
-  l'IA » ; les cartes arrivent en brouillons.
+- Pour générer des cartes, enregistrer sa clé API Anthropic dans « Réglages » (trousseau de l’appareil). Dans
+  « Générer », choisir Texte (écrit ou dicté, transcrit sur l’appareil), Photo ou Fichier, puis « Créer les
+  brouillons ». L’envoi à Anthropic est annoncé sous le bouton. Les cartes proposées arrivent dans « Brouillons »,
+  à accepter, modifier ou rejeter.
 - Icône : sources dans `apple/design/` (`icon-ios.svg` plein cadre, `icon-macos.svg` avec la forme et la marge du Mac),
   exportées en PNG dans `VaultCards/Assets.xcassets/AppIcon.appiconset` (iOS 1024 sans transparence, Mac 16 à 1024).

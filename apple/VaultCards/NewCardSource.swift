@@ -24,6 +24,17 @@ enum NewCardSource: CaseIterable, Identifiable {
         }
     }
 
+    /// Ce que la source attend, affiché sur Mac.
+    var detail: String {
+        switch self {
+        case .manual: "Question et réponse"
+        case .file: "Note Markdown ou texte"
+        case .photo: "Page, schéma, tableau"
+        case .text: "Écrire ou coller"
+        case .voice: "Dicter une idée"
+        }
+    }
+
     var accessibilityLabel: String {
         switch self {
         case .manual: "Créer une carte à la main"

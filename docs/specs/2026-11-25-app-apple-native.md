@@ -151,7 +151,7 @@ révisions comptent, rien n'est perdu.
 - Menu ⋯ : « Modifier » (même formulaire que « Mes cartes ») et « Supprimer » (confirmation, suppression douce ; la
   carte sort de la file, son historique reste).
 - Bilan : nombre de chaque note (rien si aucune note), prochaine échéance, « Réviser à nouveau » (révision libre du
-  même périmètre : tout, le tag ou la liste choisie) et « Retour à l'accueil ».
+  même périmètre : tout, le tag ou la liste choisie) et « Terminer ».
 
 ## Mes cartes : recherche et documents (parité PWA)
 
@@ -176,6 +176,24 @@ révisions comptent, rien n'est perdu.
   la prochaine échéance (ou « Tout est à jour. »).
 - Trois compteurs : À revoir (vues et dues), Nouvelles (quota du jour), Maîtrisées (état Review et stabilité ≥ 21 jours,
   `MASTERED_STABILITY_DAYS`). Puis « Commencer à étudier », ou « Réviser à nouveau » quand la file est vide.
+
+## Règles d'interface
+
+Composants SwiftUI natifs, d'après les [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/).
+Les valeurs communes sont dans `Design.swift`.
+
+- Espacements : 4, 8, 12, 16, 24, 32. Rayon intérieur = rayon extérieur moins la marge. Contenu dans une colonne
+  bordée et centrée sur Mac.
+- Une seule action principale colorée par écran.
+- Champ : titre visible, cadre, puis aide ou erreur juste en dessous. Le texte grisé donne un exemple, il ne remplace
+  pas le titre. Chaque champ a un libellé VoiceOver.
+- Validation : l'erreur apparaît après avoir quitté le champ. « Enregistrer » reste inactif tant qu'il manque quelque
+  chose, et une phrase dit quoi.
+- Erreur d'une action : bandeau près du bouton, affiché tant qu'il est utile. Jamais dans une notification brève.
+- Réussite : notification brève en haut. Après une suppression depuis « Mes cartes », elle propose « Annuler ».
+- Alerte bloquante : seulement si des données peuvent être perdues.
+- Envoi à l'IA : annoncé sous le bouton « Créer les brouillons », sans alerte supplémentaire.
+- Les écrans doivent rester lisibles en mode sombre et en très grand texte.
 
 ## Sécurité et confidentialité
 

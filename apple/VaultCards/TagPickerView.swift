@@ -32,7 +32,7 @@ struct TagPickerView: View {
             List {
                 Section("Sur cette carte · \(selection.selected.count)") {
                     if selection.selected.isEmpty {
-                        Text("Aucun tag pour l'instant.").foregroundStyle(.secondary)
+                        Text("Choisis un tag dans la liste, ou écris son nom pour le créer.").foregroundStyle(.secondary)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -47,7 +47,7 @@ struct TagPickerView: View {
                         }
                     }
                     if let message {
-                        Text(message).foregroundStyle(.red)
+                        Label(message, systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.error)
                     }
                 }
                 if selection.canCreate(choices, query: query) {
