@@ -10,61 +10,79 @@ struct SyncView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    if let name = sync.folderName {
-                        LabeledContent("Dossier", value: name)
-                    } else {
-                        Text("Aucun dossier choisi : les cartes restent sur cet appareil.")
-                    }
-                    Button(sync.folderName == nil ? "Choisir un dossier" : "Changer de dossier") { choosing = true }
-                } footer: {
-                    Text("Choisis le même dossier sur chaque appareil, par exemple dans iCloud Drive ou Google Drive. "
-                         + "Vault Cards y range ses fichiers dans un sous-dossier VaultCards.")
-                }
-                if sync.folderName != nil {
-                    Section {
-                        Button {
-                            Task { await sync.sync(context) }
-                        } label: {
-                            HStack {
-                                Text("Synchroniser maintenant")
-                                if sync.isSyncing {
-                                    Spacer()
-                                    ProgressView().controlSize(.small)
-                                }
-                            }
-                        }
-                        .disabled(sync.isSyncing)
-                        if let last = sync.lastSync {
-                            LabeledContent("Dernière synchro", value: last.formatted(date: .abbreviated, time: .shortened))
-                        }
-                    }
-                }
+            PageColumn {
+                if let error = sync.error { Banner(kind: .error, text: error) }
                 if sync.needsUpdate {
-                    Section {
-                        Text("Mettez l'app à jour : une partie du dossier vient d'une version plus récente.")
-                            .foregroundStyle(.orange)
-                    }
+                    Banner(kind: .warning, text: "Mets l'app à jour : une partie du dossier vient d'une version plus récente.")
                 }
-                if let error = sync.error {
-                    Section {
-                        Text(error).foregroundStyle(.red)
-                    }
+                if let name = sync.folderName {
+                    connected(name)
+                } else {
+                    invitation
                 }
                 if !sync.problems.isEmpty {
-                    Section("Lignes ignorées") {
-                        ForEach(Array(sync.problems.enumerated()), id: \.offset) { _, problem in
-                            Text(problem).font(.caption)
+                    VStack(alignment: .leading, spacing: Space.m) {
+                        Text("Lignes ignorées").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            ForEach(Array(sync.problems.enumerated()), id: \.offset) { _, problem in
+                                Text(problem).font(.callout)
+                            }
                         }
+                        .cardSurface()
                     }
                 }
             }
-            .formStyle(.grouped)
             .navigationTitle("Synchro")
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result { sync.choose(url, context: context) }
             }
         }
+    }
+
+    private var invitation: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Retrouve tes cartes sur tous tes appareils").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("Choisis le même dossier sur ton Mac et ton iPhone, par exemple dans iCloud Drive ou Google Drive. "
+                     + "Sans dossier, tes cartes restent sur cet appareil.")
+                    .foregroundStyle(.secondary)
+            }
+            Button("Choisir un dossier", systemImage: "folder") { choosing = true }
+                .controlSize(.large)
+                .modifier(PrimaryStyle())
+        }
+        .cardSurface(padding: Space.xl)
+    }
+
+    private func connected(_ folder: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            LabeledContent("Dossier", value: folder)
+            Divider()
+            LabeledContent("Dernière synchro",
+                           value: sync.lastSync?.formatted(date: .abbreviated, time: .shortened) ?? "Pas encore faite")
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.m) { actions }
+                VStack(alignment: .leading, spacing: Space.m) { actions }
+            }
+            .controlSize(.large)
+            Text("Vault Cards range ses fichiers dans un sous-dossier VaultCards.").font(.callout).foregroundStyle(.secondary)
+        }
+        .cardSurface(padding: Space.xl)
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button {
+            Task { await sync.sync(context) }
+        } label: {
+            HStack(spacing: Space.s) {
+                if sync.isSyncing { ProgressView().controlSize(.small) }
+                Text(sync.isSyncing ? "Synchro en cours…" : "Synchroniser maintenant")
+            }
+        }
+        .modifier(PrimaryStyle())
+        .disabled(sync.isSyncing)
+        Button("Changer de dossier") { choosing = true }
+            .modifier(PrimaryStyle(prominent: false))
     }
 }

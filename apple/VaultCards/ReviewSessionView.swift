@@ -15,6 +15,7 @@ struct ReviewSessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// File restante : la carte affichée est la première. Une carte notée « Je ne sais pas » revient en fin de file.
     @State private var queue: [SessionItem]
     /// Historique connu (toutes les révisions), complété à chaque note pour recalculer l'état d'une carte remise en file.
@@ -24,16 +25,24 @@ struct ReviewSessionView: View {
     @State private var editing: StoredCard?
     @State private var confirmingDelete = false
     @State private var restartedFree: Bool?
+    /// Nombre de cartes au départ, pour la barre de progression.
+    @State private var total: Int
 
     init(items: [SessionItem], reviews: [Review], free: Bool, tag: String? = nil, scope: Set<String>? = nil) {
         self.free = free
         self.tag = tag
         self.scope = scope
         _queue = State(initialValue: items)
+        _total = State(initialValue: items.count)
         _history = State(initialValue: reviews)
     }
 
     private var isFree: Bool { restartedFree ?? free }
+
+    private var title: String {
+        if queue.isEmpty { return "Terminé" }
+        return tag ?? (scope != nil ? "Cartes choisies" : isFree ? "Révision libre" : "Révision du jour")
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,19 +53,17 @@ struct ReviewSessionView: View {
                     doneView
                 }
             }
-            .padding()
-            .navigationTitle(queue.isEmpty ? "Terminé" : "Reste \(queue.count)")
+            .padding(Space.l)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.page)
+            .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Fermer") { dismiss() }
-                }
-                if let tag {
-                    ToolbarItem(placement: .principal) {
-                        Text(queue.isEmpty ? tag : "\(tag) · reste \(queue.count)").font(.headline)
-                    }
                 }
             }
             .sheet(item: $editing, onDismiss: refreshShown) { CardEditor(card: $0) }
@@ -68,16 +75,21 @@ struct ReviewSessionView: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 480, minHeight: 520)
+        .frame(width: 640, height: 600)
         #endif
     }
 
-    @ViewBuilder
     private func card(_ item: SessionItem) -> some View {
-        VStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.s) {
+                ProgressView(value: Double(max(0, total - queue.count)), total: Double(max(1, total)))
+                    .accessibilityHidden(true)
+                Text(queue.count > 1 ? "\(queue.count) cartes restantes" : "Dernière carte")
+                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: Space.m) {
                 HStack {
-                    Text(item.card.displayTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.card.displayTitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
                     Menu {
                         Button { editing = stored(item.card.id) } label: { Label("Modifier", systemImage: "pencil") }
@@ -86,48 +98,56 @@ struct ReviewSessionView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle").imageScale(.large)
+                            #if os(iOS)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                            #endif
                     }
                     .menuIndicator(.hidden)
+                    .buttonStyle(.borderless)
                     .fixedSize()
                     .accessibilityLabel("Actions de la carte")
                 }
                 let tags = item.card.displayTags
-                if !tags.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(tags, id: \.self) { t in
-                                Text(t).font(.caption).padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(.quaternary, in: Capsule())
-                            }
+                if !tags.isEmpty { TagRow(tags: tags) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        Text(item.card.front).font(.title2.weight(.semibold))
+                        if showBack {
+                            Divider()
+                            Text(item.card.back).font(.title3)
                         }
                     }
-                    .accessibilityLabel("Tags : \(tags.joined(separator: ", "))")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
                 }
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(item.card.front).font(.title3.weight(.semibold))
-                    if showBack {
-                        Divider()
-                        Text(item.card.back)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-            }
+            .cardSurface(padding: Space.l)
+            answerBar(item)
+        }
+    }
+
+    /// Une seule zone, à la même place et de la même hauteur avant et après la réponse.
+    @ViewBuilder private func answerBar(_ item: SessionItem) -> some View {
+        VStack(spacing: Space.s) {
             if showBack {
                 let now = Date.now.millis
                 let due = previewDue(item.state, now: now)
-                HStack(spacing: 12) {
+                // Très grand texte : trois lignes, sinon les libellés sont coupés.
+                let large = typeSize.isAccessibilitySize
+                let bar = large ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
+                let label = large ? AnyLayout(HStackLayout(spacing: Space.m)) : AnyLayout(VStackLayout(spacing: 2))
+                bar {
                     ForEach(Rating.allCases, id: \.self) { rating in
                         Button {
                             rate(item, rating)
                         } label: {
-                            VStack(spacing: 2) {
-                                Text(rating.label).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                                Text(delayLabel(from: now, to: due[rating] ?? now)).font(.caption)
+                            label {
+                                Text(rating.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                                Text(delayLabel(from: now, to: due[rating] ?? now)).font(.subheadline)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            // La couleur reste sur le fond : orange ou vert sur leur propre teinte se lisent mal.
+                            .foregroundStyle(Color.primary)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                         }
                         .buttonStyle(.bordered)
                         // Clavier (Mac, iPad) : 1, 2, 3, comme la PWA.
@@ -139,11 +159,15 @@ struct ReviewSessionView: View {
                 Button {
                     showBack = true
                 } label: {
-                    Text("Voir la réponse").frame(maxWidth: .infinity, minHeight: 44)
+                    Text("Voir la réponse").font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.space, modifiers: [])
             }
+            #if os(macOS)
+            Text(showBack ? "Touches 1, 2 et 3 pour noter" : "Barre d'espace pour voir la réponse")
+                .font(.callout).foregroundStyle(.secondary)
+            #endif
         }
     }
 
@@ -151,28 +175,42 @@ struct ReviewSessionView: View {
     private var doneView: some View {
         let now = Date.now.millis
         let next = nextDue(scopedCards(), history, now: now, tag: tag)
-        return VStack(spacing: 20) {
-            Text("Session terminée").font(.title.bold())
+        return VStack(spacing: Space.xl) {
+            VStack(spacing: Space.s) {
+                Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green).accessibilityHidden(true)
+                Text("Session terminée").font(.title.bold())
+                Text(next.map { "Prochaine révision dans \(delayLabel(from: now, to: $0))." } ?? "Aucune carte en attente.")
+                    .foregroundStyle(.secondary)
+            }
             // Aucune note (rien à réviser, cartes supprimées) : pas de bilan « 0 0 0 ».
             if tally.total > 0 {
-                HStack(spacing: 24) {
-                    Label("\(tally.again)", systemImage: "xmark").foregroundStyle(.red)
-                        .accessibilityLabel("\(tally.again) « Je ne sais pas »")
-                    Label("\(tally.hard)", systemImage: "minus").foregroundStyle(.orange)
-                        .accessibilityLabel("\(tally.hard) « Moyen »")
-                    Label("\(tally.good)", systemImage: "checkmark").foregroundStyle(.green)
-                        .accessibilityLabel("\(tally.good) « Très bien »")
+                VStack(spacing: Space.m) {
+                    tallyRow(.good, tally.good, "checkmark", .green)
+                    tallyRow(.hard, tally.hard, "minus", .orange)
+                    tallyRow(.again, tally.again, "xmark", .red)
                 }
-                .font(.title3.weight(.semibold).monospacedDigit())
+                .cardSurface()
+                .frame(maxWidth: 360)
             }
-            Text(next.map { "Prochaine révision dans \(delayLabel(from: now, to: $0))" } ?? "Aucune carte en attente.")
-                .foregroundStyle(.secondary)
-            Button("Réviser à nouveau") { restart() }
-                .buttonStyle(.borderedProminent)
-            Button("Retour à l'accueil") { dismiss() }
-                .buttonStyle(.bordered)
+            VStack(spacing: Space.m) {
+                Button { dismiss() } label: { Text("Terminer").frame(maxWidth: 240, minHeight: 34) }
+                    .modifier(PrimaryStyle())
+                    .keyboardShortcut(.defaultAction)
+                Button("Réviser à nouveau") { restart() }.buttonStyle(.bordered)
+            }
+            .controlSize(.large)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tallyRow(_ rating: Rating, _ count: Int, _ icon: String, _ color: Color) -> some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: icon).foregroundStyle(color).frame(width: 20).accessibilityHidden(true)
+            Text(rating.label)
+            Spacer()
+            Text("\(count)").bold().monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func rate(_ item: SessionItem, _ rating: Rating) {
@@ -203,6 +241,8 @@ struct ReviewSessionView: View {
             for i in queue.indices where queue[i].card.id == card.id { queue[i].card = card }
         } else {
             queue.removeAll { $0.card.id == card.id }
+            total = max(total - 1, queue.count)
+            showBack = false
         }
     }
 
@@ -214,12 +254,14 @@ struct ReviewSessionView: View {
         try? context.save()
         sync.soon(context)
         queue.removeAll { $0.card.id == id }
+        total = max(total - 1, queue.count)
         showBack = false
     }
 
     /// « Réviser à nouveau » : révision libre du même périmètre (tout, le tag, ou la liste choisie).
     private func restart() {
         queue = freeQueue(scopedCards(), history, now: Date.now.millis, tag: tag)
+        total = queue.count
         restartedFree = true
         tally = SessionTally()
         showBack = false

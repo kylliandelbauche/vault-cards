@@ -6,6 +6,7 @@ final class TagPickerTests: XCTestCase {
     func testCreatingATagRestoresValidationWithoutClosingSearchByHand() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-demo-empty"]
         app.launch()
         let cards = app.tabBars.buttons["Mes cartes"]
         XCTAssertTrue(cards.waitForExistence(timeout: 10))
