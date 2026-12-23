@@ -57,5 +57,5 @@ les notes et leurs dates.
 - Conserver les [sauvegardes](restore.md) et l’accès à Supabase tant que la reprise des données n’est pas
   confirmée. L’arrêt des publications web ne touche pas aux sauvegardes ni à la tâche de maintien en activité.
   Prévoir une décision distincte pour fermer ces services et supprimer des données.
-- Les contrôles de l’archive et de parité avec Swift restent dans la CI. Les lots périodiques npm sont arrêtés.
+- Lancer `./tools/dev/check.sh all` sur Mac pour vérifier l’archive et la parité avec Swift. Les lots périodiques npm sont arrêtés.
   [Dependabot traite séparément les correctifs de sécurité](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#open-pull-requests-limit).

@@ -5,12 +5,6 @@ L’application se trouve dans `apple/` (Mac et iPhone). Suivre [AGENTS.md](AGEN
 La [PWA historique](docs/specs/2026-10-12-vault-cards-design.md) est archivée. Ne pas la redéployer.
 Les règles Supabase ci-dessous restent applicables à ses outils, notamment au [transfert vers Apple](docs/retrait-pwa.md).
 
-## Règles de travail
-- Une issue = une branche `feat|fix|chore/<n>-<slug>` = une PR avec `Closes #<n>`. Jamais de commit direct sur `main`.
-- Avant de pousser : `npm run lint && npm run typecheck && npm test && npm run build`.
-- Les échanges (avancement, questions, revues) se font en commentaires sur l'issue ou la PR via `gh`.
-- Tout bug découvert hors périmètre = nouvelle issue `bug`, pas une correction en douce.
-
 ## Sécurité (non négociable)
 - Client : uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_PUBLISHABLE_KEY`.
 - Clé secrète Supabase : seulement dans `.env.local` (Mac) et les secrets GitHub. Jamais dans le code, un log, une issue, une PR.
@@ -24,7 +18,7 @@ Les règles Supabase ci-dessous restent applicables à ses outils, notamment au 
 
 ## Commandes
 - `npm run dev` · `npm test` · `npm run build`
-- App native : `cd apple/VaultCardsCore && swift test` (CI macOS ; pas de Swift dans le conteneur cloud) · `node tools/dev/fsrs-vectors.ts` régénère les vecteurs FSRS
+- Lancer `./tools/dev/check.sh web` avec Node 24 pour vérifier l’archive et comparer les vecteurs FSRS sans les modifier. Sur Mac, utiliser `./tools/dev/check.sh all` pour inclure l’app native.
 - `node tools/cards/cli.ts scan | tags | all | existing <path> | apply <file.json> [--confirm-delete=<n>] | retag <file.json> | titles | relink <file.json>` (synthèses `type: synthese` de `3-Resources/Second cerveau`, ou `VAULT_NOTES_DIR`)
 - `node tools/cards/cli.ts inbox list | claim <id> <RUN_DIR> | transcribe <id> <RUN_DIR> | complete <id> <RUN_DIR> | fail <id> <message> | purge` : boîte de réception (brouillons ; `transcribe` : audio → texte, en local avec ffmpeg et whisper-cli ; voir skill/flashcards/SKILL.md)
   - Toute suppression de cartes exige `--confirm-delete=<n>` (n exact), seulement après confirmation explicite de Kyllian.

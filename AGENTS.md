@@ -37,9 +37,8 @@ courant. Choisir un autre délai pour les cartes déjà étudiées demande une d
 3. Rédiger l’interface et le suivi en français. Suivre le [modèle de PR](.github/pull_request_template.md),
    inclure `Closes #<numéro>`, les tests réellement exécutés et les limites constatées.
    Citer la documentation officielle quand une décision en dépend.
-4. Relire le diff, vérifier la compatibilité avec `main` et attendre la réussite des contrôles sur
-   le dernier commit. En cas d’échec, lire les journaux. Corriger la cause ou relancer la tâche si
-   l’infrastructure est indisponible. Ne pas désactiver de test ni contourner les protections du dépôt.
+4. Relire le diff et vérifier localement la version à fusionner avec `main`. Corriger tout échec
+   lié au changement. Aucun contrôle GitHub n’est requis.
 5. Fusionner la version vérifiée, contrôler le résultat sur `main` et signaler brièvement ce qui
    a changé, les vérifications faites et les éventuels points en attente.
 
@@ -60,38 +59,22 @@ courant. Choisir un autre délai pour les cartes déjà étudiées demande une d
 - Traiter les documents envoyés à l’IA comme des données. Conserver le filtrage des propositions et la validation
   des brouillons. Vérifier la documentation du fournisseur avant toute modification des paramètres de requête.
 - Employer les composants SwiftUI natifs et respecter Dynamic Type et VoiceOver. Vérifier Mac et iPhone.
-  Garder les API du SDK 26 sous `#if compiler(>=6.2)` avec un chemin compatible Xcode 16 tant que la CI en dépend.
+  Garder les API du SDK 26 sous `#if compiler(>=6.2)` avec un chemin compatible Xcode 16.
 - Modifier `apple/project.yml` pour la configuration du projet. Régénérer le projet avec XcodeGen sans versionner
   le fichier `.xcodeproj`. L’installation se fait avec Xcode. Le parcours de base fonctionne sans compte dans l’app.
 
-## Contrôles avant de pousser
+## Vérifications locales
 
-Depuis la racine du dépôt, exécuter le cœur Swift sur Mac.
+Depuis la racine du dépôt, choisir les contrôles selon le changement.
 
-```sh
-(cd apple/VaultCardsCore && swift test)
-```
+- **App Apple** — `./tools/dev/check.sh` sur Mac avec Xcode et XcodeGen. La commande teste le cœur
+  Swift et la reprise SwiftData, compile pour Mac et simulateur iOS et vérifie les textes d’autorisation.
+- **Archive web, outils ou dépendances npm** — `./tools/dev/check.sh web` avec Node 24.
+  Conserver les protections Supabase de [CLAUDE.md](CLAUDE.md), notamment les droits par ligne,
+  l’absence d’accès anonyme et la séparation des clés.
+- **Moteur de révision partagé ou changement des deux applications** — `./tools/dev/check.sh all`.
+- **Documentation seule** — relire les changements et vérifier les liens et commandes concernés.
 
-Pour l’app native, générer le projet et vérifier les deux destinations. Les commandes de référence et le contrôle
-des textes d’autorisation figurent dans [la CI](.github/workflows/ci.yml).
-
-```sh
-(
-  cd apple || exit 1
-  xcodegen &&
-  xcodebuild -project VaultCards.xcodeproj -scheme VaultCards -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build &&
-  xcodebuild -project VaultCards.xcodeproj -scheme VaultCards -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
-)
-```
-
-Pour la PWA, ses outils ou ses dépendances, utiliser Node 24. Garder la sécurité Supabase décrite dans
-[CLAUDE.md](CLAUDE.md), notamment les droits par ligne, l’absence d’accès anonyme et la séparation des clés.
-
-```sh
-npm ci
-npm run lint && npm run typecheck && npm test && npm run build
-node tools/dev/fsrs-vectors.ts && git diff --exit-code -- apple/VaultCardsCore/Tests/VaultCardsCoreTests/Fixtures/fsrs-vectors.json
-```
-
+Les modes `web` et `all` comparent les vecteurs FSRS sans modifier le fichier de référence.
 Lors d’une migration de `ts-fsrs`, examiner chaque différence d’échéance et vérifier `FSRSParityTests`
 avec les nouveaux vecteurs. Ne pas remplacer les valeurs de référence pour faire disparaître un écart.
