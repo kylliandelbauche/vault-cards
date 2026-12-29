@@ -90,6 +90,49 @@ final class StoredReview {
     }
 }
 
+/// Icône et couleur d'un tag choisies par l'utilisateur. `key` : `Tags.key(name)`. Même suivi que `StoredCard`.
+@Model
+final class StoredTag {
+    @Attribute(.unique) var key: String
+    var name: String
+    var icon: String?
+    var color: String
+    var deletedAt: Date?
+    var updatedAt: Date
+    var updatedBy: String = ""
+    var journaled: Bool
+
+    init(_ tag: TagStyle, updatedAt: Date = .now) {
+        key = Tags.key(tag.name)
+        name = tag.name
+        icon = tag.icon
+        color = tag.color
+        deletedAt = tag.deletedAt.map { Date(millis: $0) }
+        self.updatedAt = updatedAt
+        journaled = false
+    }
+
+    func set(_ tag: TagStyle) {
+        name = tag.name
+        icon = tag.icon
+        color = tag.color
+        deletedAt = tag.deletedAt.map { Date(millis: $0) }
+    }
+
+    func touch() {
+        updatedAt = .now
+        updatedBy = ""
+        journaled = false
+    }
+
+    var style: TagStyle { TagStyle(name: name, icon: icon, color: color, deletedAt: deletedAt?.millis) }
+}
+
+/// Tables de la base locale. En ajouter une est une migration légère, faite par SwiftData à l'ouverture.
+enum LocalStore {
+    static let schema = Schema([StoredCard.self, StoredReview.self, StoredTag.self])
+}
+
 enum Device {
     /// Identifiant de l'appareil (UUID en minuscules), créé au premier lancement.
     static var id: String {

@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -60,3 +61,4 @@ struct DraftsList: View {
         }
     }
 }
+#endif

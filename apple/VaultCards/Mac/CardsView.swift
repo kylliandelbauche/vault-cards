@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -45,7 +46,6 @@ struct CardsView: View {
         let filtered = document != nil || !search.trimmingCharacters(in: .whitespaces).isEmpty
         return NavigationStack {
             Group {
-                #if os(macOS)
                 // Des blocs comme sur l'accueil. Une liste Mac n'a pas de bordure et se lit comme du texte.
                 PageColumn {
                     if !index.documents.isEmpty { filters(index.documents) }
@@ -58,26 +58,6 @@ struct CardsView: View {
                         }
                     }
                 }
-                #else
-                List {
-                    if !index.documents.isEmpty {
-                        Section {
-                            filters(index.documents)
-                                .listRowInsets(EdgeInsets())
-                                .listRowBackground(Color.clear)
-                        }
-                    }
-                    ForEach(shown, id: \.card.id) { item in
-                        if let card = byId[item.card.id] {
-                            row(card, item.card.displayTags)
-                                .buttonStyle(.plain)
-                                .swipeActions {
-                                    Button("Supprimer", role: .destructive) { delete(card) }
-                                }
-                        }
-                    }
-                }
-                #endif
             }
             .overlay {
                 if shown.isEmpty {
@@ -107,9 +87,6 @@ struct CardsView: View {
                                          scope: Set(picked.map(\.id)))
                     } label: {
                         Text("Étudier \(shown.count == 1 ? "cette carte" : "ces \(shown.count) cartes")")
-                            #if os(iOS)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            #endif
                     }
                     .modifier(PrimaryStyle())
                     .controlSize(.large)
@@ -187,3 +164,4 @@ struct CardsView: View {
         CardActions.delete(card, as: "Carte supprimée", context, sync, notices)
     }
 }
+#endif

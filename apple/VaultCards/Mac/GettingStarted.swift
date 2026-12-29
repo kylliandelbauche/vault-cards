@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Premier lancement : ce que fait l'app en trois étapes, puis l'action à faire maintenant.
@@ -51,3 +52,4 @@ struct GettingStarted: View {
         }
     }
 }
+#endif

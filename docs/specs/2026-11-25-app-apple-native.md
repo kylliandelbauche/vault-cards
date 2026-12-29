@@ -62,6 +62,7 @@ VaultCards/
   format.json                                  {"format":"vault-cards","version":1}
   devices/<device>/device.json                 {"id":"<device>","name":"iPhone de Kyllian","created_at":"…"}
   devices/<device>/cards.jsonl                 journal des cartes écrites par cet appareil
+  devices/<device>/tags.jsonl                  icône et couleur des tags réglés sur cet appareil
   devices/<device>/reviews-<AAAA-MM>.jsonl     révisions notées par cet appareil ce mois-là
 ```
 
@@ -83,6 +84,21 @@ Instantané complet de la carte au moment `at` (création, modification, accepta
 Fusion : pour chaque `id`, la ligne au plus grand `(at, device)` l'emporte (dernière écriture gagnante, l'id de
 l'appareil départage une égalité). Exception : si au moins une ligne de la carte la marque `active`, le
 résultat fusionné n'est jamais `draft` (une carte acceptée ne redevient pas brouillon).
+
+### Ligne de tag (`tags.jsonl`)
+
+Réglage complet d'un tag au moment `at` :
+
+```json
+{"v":1,"name":"Vente en ligne","at":"2026-12-29T13:16:29.123Z","icon":"cart","color":"orange","deleted_at":null}
+```
+
+- `icon` : nom de SF Symbol, ou `null` (la première lettre du tag s'affiche). `color` : `blue`, `pink`, `green`,
+  `orange`, `purple` ou `gray`. Une valeur inconnue est gardée et remplacée à l'affichage.
+- Clé : le nom du tag, sans casse. Fusion : le plus grand `(at, device)` l'emporte.
+- Ajout compatible avec la v1 : une version de l'app qui ne connaît pas ce fichier l'ignore.
+- Les cartes ne changent pas : elles gardent leurs noms de tags. Un tag jamais réglé n'a pas de ligne ; sa couleur est
+  tirée de son nom, donc la même sur tous les appareils.
 
 ### Ligne de révision (`reviews-AAAA-MM.jsonl`)
 
@@ -136,16 +152,38 @@ révisions comptent, rien n'est perdu.
   écartée sur l'appareil.
 - Différence avec la PWA : pas de bucket ni de file d'attente, l'envoi est immédiat depuis l'appareil.
 
+## iPhone : direction « Strates » (2026-12-29)
+
+Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier `Mac/` ; iPhone : `iPhone/`).
+
+- **Deux onglets**, « Réviser » et « Cartes ». « Créer » ouvre une feuille. Synchro et clé IA sont dans la feuille
+  Réglages, ouverte par la roue dentée ; un point rouge y signale un problème de synchro.
+- **Style** : le fond prend la couleur du premier tag. Le contenu est posé en couches opaques, chacune glissée sous la
+  précédente. Le verre est réservé à la barre d'onglets et aux boutons flottants. Valeurs dans `Strata.swift`.
+- **Réviser** : la question, puis une couche par paragraphe de la réponse. Des lignes vides séparent les paragraphes ;
+  sans elles, chaque ligne en est un. Une liste reste avec sa phrase d'introduction. Un paragraphe n'est jamais
+  coupé. Un toucher ouvre la partie suivante. Une réponse de 24 caractères au plus s'affiche en très grand.
+- **Noter** : trois boutons toujours visibles après la première partie, ou un geste : à gauche « À revoir », à droite
+  « Très bien », vers le haut « Moyen » si la carte tient à l'écran (sinon ce geste fait défiler).
+- **Annuler la dernière note** : possible jusqu'à la note suivante ou à la sortie de l'écran. Pendant ce temps, la note
+  n'est pas écrite dans le journal, qui est en ajout seul.
+- **Réviser par tag** : un ou plusieurs tags. Une carte qui en a plusieurs n'est révisée qu'une fois.
+- **Cartes** : une bande par tag, celles à revoir d'abord. Une bande ouvre ses cartes. La recherche couvre toutes les
+  cartes, nom du document compris, et propose de réviser les résultats. La rangée des documents n'existe que sur Mac.
+- **Tags** : sujets libres. Nom, 6 couleurs, 82 icônes cherchables. Renommer, fusionner ou supprimer un tag modifie ses
+  cartes et s'annule depuis la notification. Une carte qui n'a que ce tag reçoit d'abord un tag de remplacement.
+- **À trier** : les cartes proposées par l'IA, une par une. Jeter, Modifier ou Garder, avec les mêmes gestes.
+
 ## Tags et clavier (après la v1)
 
-- Accueil, « Mes tags » : les tags des cartes vivantes (pas de registre de tags dans l'app native), triés par nombre
+- Accueil, « Mes tags » : les tags des cartes vivantes, triés par nombre
   de cartes puis A–Z en français, avec la file du jour de chacun (règles de `src/lib/home.ts`). Un tap lance la
   session du jour du tag ; si elle est vide, une révision libre du tag (notes `free`), comme « Réviser à nouveau ».
-- Révision au clavier (Mac, iPad) : espace pour la réponse, 1 Je ne sais pas, 2 Moyen, 3 Très bien, comme la PWA.
+- Révision au clavier (Mac, iPad) : espace pour la réponse, 1 À revoir, 2 Moyen, 3 Très bien, comme la PWA.
 
 ## Révision : carte, menu et bilan (parité PWA)
 
-- Notes : « Je ne sais pas », « Moyen », « Très bien » (libellés de `RatingBar.tsx`).
+- Notes : « À revoir », « Moyen », « Très bien ».
 - En haut de la carte : titre de la source (sinon nom de fichier humanisé, sinon « Carte perso » ; jamais le chemin),
   puis les tags sans doublon (casse ignorée), comme `CardView.tsx`.
 - Menu ⋯ : « Modifier » (même formulaire que « Mes cartes ») et « Supprimer » (confirmation, suppression douce ; la

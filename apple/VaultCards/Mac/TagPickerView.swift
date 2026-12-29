@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -80,14 +81,6 @@ struct TagPickerView: View {
                 }
             }
             .searchable(text: $query, isPresented: $searching, prompt: "Rechercher ou créer un tag")
-            #if os(iOS)
-            // La recherche masque « Valider » sur iPhone. Ne la fermer qu'après un ajout réussi.
-            .onChange(of: selection.selected.count) { before, after in
-                guard after > before else { return }
-                query = ""
-                searching = false
-            }
-            #endif
             .onSubmit(of: .search) { if selection.canCreate(choices, query: query) { create() } }
             .onChange(of: query) { message = nil }
             .navigationTitle("Ajouter des tags")
@@ -111,9 +104,7 @@ struct TagPickerView: View {
             }
         }
         .interactiveDismissDisabled(selection.selected != initial)
-        #if os(macOS)
         .frame(minWidth: 420, minHeight: 480)
-        #endif
     }
 
     private func create() {
@@ -130,3 +121,4 @@ private struct TrailingIcon: LabelStyle {
         }
     }
 }
+#endif

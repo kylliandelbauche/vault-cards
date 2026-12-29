@@ -80,6 +80,29 @@ public func inScope(_ cards: [Card], ids: Set<String>?) -> [Card] {
     return cards.filter { ids.contains($0.id) }
 }
 
+/// Cartes qui portent au moins un de ces tags ; sans tag choisi, toutes. À filtrer avant la file : une carte à plusieurs
+/// tags n'y est qu'une fois, et le quota de nouvelles reste global puisqu'il se lit dans les révisions.
+public func inScope(_ cards: [Card], tags: [String]) -> [Card] {
+    let keys = Set(tags.map(Tags.key))
+    return keys.isEmpty ? cards : cards.filter { card in card.tags.contains { keys.contains(Tags.key($0)) } }
+}
+
+/// Session en cours remise à jour après un changement (synchro, modification, nouvelle échéance) : contenus et états
+/// actuels, cartes disparues ou déjà notées ailleurs retirées, cartes devenues dues ajoutées à la fin. `keep` : cartes
+/// à garder même si elles ne sont pas dues (affichée, ou notée « À revoir » dans cette session).
+public func refreshed(_ queue: [SessionItem], with due: [SessionItem], cards: [Card], _ reviews: [Review],
+                      keep: Set<String>) -> [SessionItem] {
+    let grouped = byCard(reviews)
+    let byId = Dictionary(cards.filter(\.isLive).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    let dueIds = Set(due.map(\.card.id))
+    let kept = queue.compactMap { item -> SessionItem? in
+        guard let card = byId[item.card.id], keep.contains(card.id) || dueIds.contains(card.id) else { return nil }
+        return SessionItem(card: card, state: stateFromReviews(grouped[card.id] ?? []))
+    }
+    let known = Set(kept.map(\.card.id))
+    return kept + due.filter { !known.contains($0.card.id) }
+}
+
 /// Révision libre : toutes les cartes vivantes (du tag), dues ou non, sans limite de nouvelles. Déjà vues d'abord
 /// (échéance la plus proche), puis nouvelles dans l'ordre habituel.
 public func freeQueue(_ cards: [Card], _ reviews: [Review], now: Millis, tag: String? = nil) -> [SessionItem] {

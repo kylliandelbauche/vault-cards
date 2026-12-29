@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -58,9 +59,6 @@ struct ReviewSessionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.page)
             .navigationTitle(title)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Fermer") { dismiss() }
@@ -74,9 +72,7 @@ struct ReviewSessionView: View {
                 Text("Elle disparaît de la révision et de « Mes cartes ». Son historique est gardé.")
             }
         }
-        #if os(macOS)
         .frame(width: 640, height: 600)
-        #endif
     }
 
     private func card(_ item: SessionItem) -> some View {
@@ -98,9 +94,6 @@ struct ReviewSessionView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle").imageScale(.large)
-                            #if os(iOS)
-                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                            #endif
                     }
                     .menuIndicator(.hidden)
                     .buttonStyle(.borderless)
@@ -164,10 +157,8 @@ struct ReviewSessionView: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.space, modifiers: [])
             }
-            #if os(macOS)
             Text(showBack ? "Touches 1, 2 et 3 pour noter" : "Barre d'espace pour voir la réponse")
                 .font(.callout).foregroundStyle(.secondary)
-            #endif
         }
     }
 
@@ -267,3 +258,4 @@ struct ReviewSessionView: View {
         showBack = false
     }
 }
+#endif

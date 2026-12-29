@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -81,9 +82,6 @@ struct CardEditor: View {
                 }
             }
             .navigationTitle(card == nil ? "Nouvelle carte" : "Modifier")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Annuler") {
@@ -110,9 +108,7 @@ struct CardEditor: View {
             }
         }
         .interactiveDismissDisabled(changed)
-        #if os(macOS)
         .frame(width: 560, height: 580)
-        #endif
     }
 
     private func save() {
@@ -139,3 +135,4 @@ struct CardEditor: View {
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -51,9 +52,7 @@ struct HomeView: View {
                 }
                 if day.total > 0 {
                     TodayCard(day: day, now: now) {
-                        #if os(macOS)
                         StartButton(today: day.today, action: start)
-                        #endif
                     }
                 }
                 if drafts > 0 {
@@ -67,17 +66,9 @@ struct HomeView: View {
                     }
                 }
             }
-            #if os(iOS)
-            .modifier(BottomBar(visible: day.total > 0) {
-                StartButton(today: day.today, action: start)
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-            })
-            #endif
             .refreshable { await sync.sync(context) }
             .navigationTitle("Vault Cards")
             .toolbar {
-                #if os(macOS)
                 ToolbarItem {
                     Button {
                         sync.soon(context)
@@ -88,7 +79,6 @@ struct HomeView: View {
                     .disabled(sync.isSyncing || sync.folderName == nil)
                     .help(sync.folderName == nil ? "Choisis un dossier dans « Synchro »." : "Synchroniser maintenant")
                 }
-                #endif
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         sourceButton(.manual)
@@ -149,26 +139,6 @@ private struct DraftsRow: View {
             }
         }
         .buttonStyle(CardButtonStyle())
-    }
-}
-
-#if os(iOS)
-/// Barre du bas de l'accueil (action principale). iOS 26 : `safeAreaBar`, qui ajoute l'effet de bord de défilement
-/// (le contenu s'estompe sous le bouton au lieu de passer net derrière), comme sous la barre de navigation.
-private struct BottomBar<Bar: View>: ViewModifier {
-    let visible: Bool
-    @ViewBuilder let bar: () -> Bar
-
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26, *) {
-            content.safeAreaBar(edge: .bottom) { if visible { bar() } }
-        } else {
-            content.safeAreaInset(edge: .bottom) { if visible { bar() } }
-        }
-        #else
-        content.safeAreaInset(edge: .bottom) { if visible { bar() } }
-        #endif
     }
 }
 #endif

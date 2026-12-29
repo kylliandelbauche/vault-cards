@@ -14,7 +14,7 @@ final class SyncServiceTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(try folder.bookmarkData(options: .withSecurityScope), forKey: "syncBookmark")
 
-        let schema = Schema([StoredCard.self, StoredReview.self])
+        let schema = LocalStore.schema
         func open(writable: Bool) throws -> ModelContext {
             let config = ModelConfiguration(schema: schema, url: root.appending(path: "base.sqlite"),
                                             allowsSave: writable, cloudKitDatabase: .none)
@@ -59,6 +59,73 @@ final class SyncServiceTests: XCTestCase {
         let saved = ModelContext(context.container)
         XCTAssertEqual(try saved.fetchCount(FetchDescriptor<StoredCard>()), 2)
         XCTAssertEqual(try saved.fetchCount(FetchDescriptor<StoredReview>()), 2)
+    }
+
+    /// Une base d'avant les tags réglables s'ouvre sans perte, puis reçoit la nouvelle table.
+    @MainActor
+    func testOlderDatabaseOpensWithoutLoss() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "base.sqlite")
+        func open(_ schema: Schema) throws -> ModelContext {
+            ModelContext(try ModelContainer(for: schema, configurations: [
+                ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none),
+            ]))
+        }
+        do {
+            let old = try open(Schema([StoredCard.self, StoredReview.self]))
+            old.insert(StoredCard(Card(id: "1", source: .manual, front: "Q", back: "R", tags: ["Art"], createdAt: 1_000)))
+            old.insert(StoredReview(Review(id: "r", cardId: "1", rating: .good, reviewedAt: 2_000)))
+            try old.save()
+        }
+        let context = try open(LocalStore.schema)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredCard>()).map(\.card.tags), [["Art"]])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<StoredReview>()), 1)
+        context.insert(StoredTag(TagStyle(name: "Art", icon: "paintpalette", color: "pink")))
+        try context.save()
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<StoredTag>()), 1)
+    }
+
+    /// Le réglage d'un tag arrive d'un autre appareil sans toucher aux cartes. Une note encore annulable n'est pas
+    /// écrite dans le journal, qui est en ajout seul.
+    @MainActor
+    func testTagStylesAndHeldReview() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try root.bookmarkData(options: .withSecurityScope), forKey: "syncBookmark")
+
+        let remote = UUID().uuidString.lowercased(), at = Date.now.millis
+        let tag = TagStyle(name: "Art", icon: "paintpalette", color: "pink")
+        let files = FileSyncFolder(root: root.appending(path: SyncFormat.rootFolder))
+        try files.makeDirectory("")
+        _ = try FolderSync.run(files, SyncInput(device: remote, deviceName: "Autre", now: at, pendingCards: [],
+                                                pendingReviews: [], pendingTags: [TagEvent(device: remote, at: at, tag: tag)],
+                                                offsets: [:]))
+
+        let config = ModelConfiguration(schema: LocalStore.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let context = ModelContext(try ModelContainer(for: LocalStore.schema, configurations: [config]))
+        let card = StoredCard(Card(id: "1", source: .manual, front: "Q", back: "R", tags: ["Art"], createdAt: at))
+        let review = StoredReview(Review(id: "r", cardId: "1", rating: .good, reviewedAt: at))
+        context.insert(card)
+        context.insert(review)
+        try context.save()
+        let before = card.updatedAt
+
+        let service = SyncService(defaults: defaults)
+        service.heldReview = "r"
+        await service.sync(context)
+        XCTAssertNil(service.error)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredTag>()).map(\.style), [tag])
+        XCTAssertEqual(card.updatedAt, before)
+        XCTAssertFalse(review.journaled)
+        service.heldReview = nil
+        await service.sync(context)
+        XCTAssertTrue(review.journaled)
     }
 
     private static func publish(to folder: URL, device: String, number: Int) async throws {

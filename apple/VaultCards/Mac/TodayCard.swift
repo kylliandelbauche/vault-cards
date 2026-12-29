@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 import VaultCardsCore
 
@@ -98,21 +99,11 @@ struct StartButton: View {
         let icon = today > 0 ? "play.fill" : "arrow.counterclockwise"
         let label = Label(today > 0 ? "Commencer à étudier" : "Réviser à nouveau", systemImage: icon)
         Button(action: action) {
-            #if os(iOS)
-            // Toujours sur une ligne : aux grandes tailles de texte, un libellé court remplace le long, plutôt
-            // qu'un bouton sur deux lignes qui mange l'écran.
-            ViewThatFits(in: .horizontal) {
-                label.lineLimit(1)
-                Label(today > 0 ? "Étudier" : "Réviser", systemImage: icon).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, minHeight: 34)
-            .accessibilityLabel(today > 0 ? "Commencer à étudier" : "Réviser à nouveau")
-            #else
             label.padding(.horizontal, Space.s)
-            #endif
         }
         .controlSize(.large)
         .keyboardShortcut(.defaultAction)
         .modifier(PrimaryStyle(prominent: today > 0))
     }
 }
+#endif

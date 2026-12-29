@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 import VaultCardsCore
 
@@ -70,3 +71,4 @@ private struct TagTile: View {
         }
     }
 }
+#endif

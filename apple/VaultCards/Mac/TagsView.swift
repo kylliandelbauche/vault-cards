@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 import VaultCardsCore
 
@@ -29,9 +30,6 @@ struct TagsView: View {
             }
         }
         .navigationTitle("Mes tags")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
@@ -61,3 +59,4 @@ struct TagsView: View {
         .accessibilityLabel(badge.map { "\(tag.name), \($0) à revoir" } ?? "\(tag.name), à jour")
     }
 }
+#endif

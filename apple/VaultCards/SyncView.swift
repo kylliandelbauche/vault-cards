@@ -9,33 +9,31 @@ struct SyncView: View {
     @State private var choosing = false
 
     var body: some View {
-        NavigationStack {
-            PageColumn {
-                if let error = sync.error { Banner(kind: .error, text: error) }
-                if sync.needsUpdate {
-                    Banner(kind: .warning, text: "Mets l'app à jour : une partie du dossier vient d'une version plus récente.")
-                }
-                if let name = sync.folderName {
-                    connected(name)
-                } else {
-                    invitation
-                }
-                if !sync.problems.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        Text("Lignes ignorées").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        VStack(alignment: .leading, spacing: Space.s) {
-                            ForEach(Array(sync.problems.enumerated()), id: \.offset) { _, problem in
-                                Text(problem).font(.callout)
-                            }
+        PageColumn {
+            if let error = sync.error { Banner(kind: .error, text: error) }
+            if sync.needsUpdate {
+                Banner(kind: .warning, text: "Mets l'app à jour : une partie du dossier vient d'une version plus récente.")
+            }
+            if let name = sync.folderName {
+                connected(name)
+            } else {
+                invitation
+            }
+            if !sync.problems.isEmpty {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text("Lignes ignorées").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        ForEach(Array(sync.problems.enumerated()), id: \.offset) { _, problem in
+                            Text(problem).font(.callout)
                         }
-                        .cardSurface()
                     }
+                    .cardSurface()
                 }
             }
-            .navigationTitle("Synchro")
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { sync.choose(url, context: context) }
-            }
+        }
+        .navigationTitle("Synchro")
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { sync.choose(url, context: context) }
         }
     }
 
