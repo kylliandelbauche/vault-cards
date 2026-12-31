@@ -180,7 +180,7 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 ### Cartes et tags
 
-- Une bande par tag, celles à revoir d'abord. « Sans tag » est en tête quand de telles cartes existent. La recherche
+- Une bande par tag, celles à réviser d'abord. Un seul titre, « À réviser », reste au-dessus des nombres. « Sans tag » est en tête quand de telles cartes existent. La recherche
   trouve les tags et les cartes.
 - Un tag ouvert range ses cartes en quatre tiroirs : Maintenant, D'ici 7 jours, Plus tard, Nouvelles. Un seul est ouvert.
 - Tag : nom de 40 caractères au plus, 6 couleurs et les couleurs libres, puis icône, emoji ou texte de 1 à 3 caractères.
@@ -194,7 +194,8 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 - Le champ actif grandit (question 5 lignes, réponse 6 ; clavier fermé, 7 et 9), puis défile. L'autre se réduit à une ligne.
 - ✓, en haut à droite, ferme le clavier sans rien enregistrer.
-- La carte suivante garde le tag principal de la dernière carte créée.
+- « + » touché dans un tag ouvert met ce tag, puis ramène à ce tag ; « Créer une autre » le garde. Ailleurs, la carte
+  reprend le tag principal de la dernière carte créée. Un tag se crée depuis une carte.
 - Sans aucun tag dans l'app, trois idées sont proposées. Elles ne sont créées que si on les touche.
 
 ### À trier

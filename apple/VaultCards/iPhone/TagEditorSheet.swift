@@ -48,12 +48,12 @@ struct TagEditorSheet: View {
     @State private var deleting = false
     @FocusState private var typing: Field?
 
-    /// Nouveau tag. `saved` reçoit son nom.
-    init(name: String = "", saved: @escaping (String) -> Void = { _ in }) {
+    /// Nouveau tag, depuis le nom cherché. `saved` reçoit son nom définitif.
+    init(name: String, saved: @escaping (String) -> Void) {
         original = nil
         done = { if case .saved(let name) = $0 { saved(name) } }
         _name = State(initialValue: name)
-        _color = State(initialValue: (name.isEmpty ? TagColor.blue : .automatic(for: name)).rawValue)
+        _color = State(initialValue: TagColor.automatic(for: name).rawValue)
         _mark = State(initialValue: .letter)
         _kind = State(initialValue: .icon)
     }
@@ -100,15 +100,7 @@ struct TagEditorSheet: View {
             InkButton(title: original == nil ? "Créer le tag" : "Enregistrer", action: save)
                 .modifier(ErrorBubble(text: problem))
         }
-        .onAppear {
-            fillColors()
-        }
-        .task {
-            // Le clavier ne s'ouvre qu'une fois la feuille en place.
-            guard original == nil, name.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(0.4))
-            typing = .name
-        }
+        .onAppear(perform: fillColors)
         .onChange(of: name) { _, now in
             problem = nil
             let line = now.replacingOccurrences(of: "\n", with: "")

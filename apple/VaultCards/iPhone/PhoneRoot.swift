@@ -33,6 +33,7 @@ struct PhoneRoot: View {
     @Environment(Notices.self) private var notices
     @State private var screen = Screen.review
     @State private var scope = ReviewScope()
+    @State private var path: [Deck] = []
     @State private var composing: Composing?
     @State private var sorting = false
 
@@ -47,17 +48,26 @@ struct PhoneRoot: View {
         let id = UUID()
         /// À la main, clavier ouvert.
         var writing = false
+        /// Tags déjà mis. nil : le tag principal de la dernière carte créée.
+        var tags: [String]?
+    }
+
+    /// Depuis un tag ouvert, la carte y va ; depuis « Sans tag », elle n'en a pas.
+    private var openTags: [String]? {
+        guard screen == .cards, let deck = path.last else { return nil }
+        if case .tag(let name) = deck { return [name] }
+        return []
     }
 
     var body: some View {
         TabView(selection: Binding(get: { screen }, set: { next in
-            if next == .create { composing = Composing() } else { screen = next }
+            if next == .create { composing = Composing(tags: openTags) } else { screen = next }
         })) {
             Tab("Réviser", systemImage: "rectangle.portrait.on.rectangle.portrait", value: Screen.review) {
                 ReviewTab(scope: $scope, create: { composing = Composing(writing: true) })
             }
             Tab("Cartes", systemImage: "square.grid.2x2", value: Screen.cards) {
-                ShelfTab(sort: { sorting = true }) {
+                ShelfTab(path: $path, sort: { sorting = true }) {
                     scope = $0
                     screen = .review
                 }
@@ -67,8 +77,8 @@ struct PhoneRoot: View {
         }
         .tint(Strata.ink)
         .sheet(item: $composing) { request in
-            ComposerSheet(writing: request.writing) {
-                notices.show("Carte ajoutée", action: ("Créer une autre", { composing = Composing(writing: true) }))
+            ComposerSheet(writing: request.writing, preset: request.tags) {
+                notices.show("Carte ajoutée", action: ("Créer une autre", { composing = Composing(writing: true, tags: request.tags) }))
             } sort: {
                 // La feuille se ferme avant l'ouverture du tri.
                 composing = nil

@@ -8,6 +8,8 @@ import VaultCardsCore
 struct ComposerSheet: View {
     /// Clavier ouvert sur la question, à la main.
     let writing: Bool
+    /// Tags déjà mis. nil : le tag principal de la dernière carte créée.
+    let preset: [String]?
     let added: () -> Void
     /// L'IA a proposé des cartes : ouvrir le tri.
     let sort: () -> Void
@@ -34,6 +36,12 @@ struct ComposerSheet: View {
     @State private var pickingPhoto = false
     @State private var photoItem: PhotosPickerItem?
     @FocusState private var pasting: Bool
+
+    init(writing: Bool, preset: [String]?, added: @escaping () -> Void, sort: @escaping () -> Void) {
+        (self.writing, self.preset, self.added, self.sort) = (writing, preset, added, sort)
+        // Dès le départ : ces tags sont en tête de la ligne.
+        _tags = State(initialValue: preset ?? [])
+    }
 
     private var changed: Bool {
         !front.isEmpty || !back.isEmpty || !gen.text.isEmpty || gen.photo != nil || gen.note != nil || gen.busy
@@ -180,12 +188,13 @@ struct ComposerSheet: View {
 
     private func close() { if changed { confirmingCancel = true } else { dismiss() } }
 
-    /// La carte suivante garde le tag principal de la dernière carte créée.
     private func start() {
         guard !started else { return }
         started = true
-        let last = cards.map(\.card).filter { $0.isLive && $0.source == .manual }.max { ($0.createdAt ?? 0) < ($1.createdAt ?? 0) }
-        tags = last?.displayTags.first.map { [$0] } ?? []
+        if preset == nil {
+            let last = cards.map(\.card).filter { $0.isLive && $0.source == .manual }.max { ($0.createdAt ?? 0) < ($1.createdAt ?? 0) }
+            tags = last?.displayTags.first.map { [$0] } ?? []
+        }
         if writing {
             usesAI = false
             focus = .front

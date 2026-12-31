@@ -112,6 +112,25 @@ final class PhoneFlowTests: XCTestCase {
         see("Calcul")
     }
 
+    func testCardCreatedFromAnOpenTagGoesThere() {
+        launch("-demo")
+        openDeck("Web")
+        app.tabBars.buttons["Créer"].tap()
+        tap("À la main")
+        XCTAssertTrue(app.buttons["Retirer Web"].waitForExistence(timeout: 5))
+        tap("Ajouter la carte")
+        field("Question").typeText("Que veut dire URL ?")
+        tap("Suivant")
+        field("Réponse").typeText("Uniform Resource Locator")
+        tap("Ajouter la carte")
+        let another = app.buttons["Créer une autre : Carte ajoutée"]
+        XCTAssertTrue(another.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Web"].exists)
+        see("3 cartes")
+        another.tap()
+        XCTAssertTrue(app.buttons["Retirer Web"].waitForExistence(timeout: 5))
+    }
+
     func testLeavingUnsavedCardAsksFirst() {
         launch("-demo-empty")
         tap("Créer une carte")

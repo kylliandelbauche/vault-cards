@@ -181,7 +181,7 @@ struct ReviewTagsSheet: View {
         }
     }
 
-    private func label(_ due: Int) -> String { due > 0 ? "\(due) à revoir" : "À jour" }
+    private func label(_ due: Int) -> String { due > 0 ? "\(due) à réviser" : "À jour" }
 }
 
 /// Tags d'une carte : chercher, cocher, créer. Le choix revient au formulaire avec « Terminé ». Un appui long sur un tag

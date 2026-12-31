@@ -5,20 +5,20 @@ import VaultCardsCore
 
 /// « Cartes » : une bande par tag, celles à revoir d'abord. La recherche trouve les tags et les cartes.
 struct ShelfTab: View {
+    /// Tag ouvert : « + » y ajoute ses cartes.
+    @Binding var path: [Deck]
     let sort: () -> Void
     let review: (ReviewScope) -> Void
 
     @Query private var cards: [StoredCard]
     @Query private var reviews: [StoredReview]
     @Environment(\.tagBook) private var book
-    @State private var path: [Deck] = []
     @State private var searching = false
     @State private var query = ""
-    @State private var creatingTag = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: Space.s) {
+            VStack(spacing: 0) {
                 header
                 shelf
             }
@@ -29,7 +29,6 @@ struct ShelfTab: View {
             .navigationDestination(for: Deck.self) { deck in
                 DeckView(deck: deck, show: { path = $0.map { [$0] } ?? [] }, review: review)
             }
-            .sheet(isPresented: $creatingTag) { TagEditorSheet() }
         }
         .tint(.primary)
     }
@@ -52,7 +51,6 @@ struct ShelfTab: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(cardCount(drafts)) à trier")
                 }
-                RoundButton("Nouveau tag", "plus") { creatingTag = true }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -66,6 +64,15 @@ struct ShelfTab: View {
         let tags = Tags.shelf(tagCounts(all, history, now: now), styles: book.styles).filter { Tags.matches($0.name, query) }
         let untagged = query.isEmpty ? all.filter { $0.displayTags.isEmpty } : []
         let found = query.isEmpty ? [] : MyCards.filter(MyCards.index(all).cards, query: query, document: nil).map(\.card.id)
+        // Un seul titre pour tous les nombres. Il reste en place, les bandes s'effacent dessous.
+        if !tags.isEmpty || !untagged.isEmpty {
+            Text("À réviser").font(.footnote.weight(.semibold)).foregroundStyle(Strata.muted)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, Strata.gutter + 24).padding(.top, Space.m)
+                .column()
+                // Chaque bande le dit déjà avec son nombre.
+                .accessibilityHidden(true)
+        }
         ScrollView {
             VStack(spacing: Space.m) {
                 if !untagged.isEmpty {
@@ -97,7 +104,7 @@ struct ShelfTab: View {
             .column()
         }
         .scrollDismissesKeyboard(.immediately)
-        .faded()
+        .faded(start: 62)
         .ignoresSafeArea(.container, edges: .bottom)
     }
 
@@ -147,7 +154,7 @@ private struct Band: View {
             }
             Spacer(minLength: Space.s)
             if today > 0 {
-                Text("\(today)").font(.title2.bold()).monospacedDigit().accessibilityLabel("\(today) à revoir")
+                Text("\(today)").font(.title2.bold()).monospacedDigit().accessibilityLabel("\(today) à réviser")
             } else if total > 0 {
                 Text("À jour").font(.subheadline.weight(.semibold))
             }

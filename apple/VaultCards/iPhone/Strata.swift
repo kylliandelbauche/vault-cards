@@ -117,11 +117,13 @@ extension View {
     }
 
     /// Un défilement s'efface du côté où il reste du contenu, au lieu d'être coupé net.
-    func faded(_ axis: Axis = .vertical) -> some View { modifier(ScrollFade(axis: axis)) }
+    func faded(_ axis: Axis = .vertical, start: CGFloat = 36) -> some View { modifier(ScrollFade(axis: axis, start: start)) }
 }
 
 private struct ScrollFade: ViewModifier {
     let axis: Axis
+    /// Longueur du fondu du haut.
+    let start: CGFloat
     @State private var hidden = Hidden()
 
     private struct Hidden: Equatable {
@@ -138,7 +140,7 @@ private struct ScrollFade: ViewModifier {
                        g.containerSize.width - g.contentInsets.leading - g.contentInsets.trailing)
                 return Hidden(before: offset > 2, after: size - offset - room > 2)
             } action: { _, now in hidden = now }
-            .mask { FadeMask(axis: axis, before: hidden.before, after: hidden.after) }
+            .mask { FadeMask(axis: axis, before: hidden.before, after: hidden.after, start: start) }
     }
 }
 
@@ -146,22 +148,23 @@ struct FadeMask: View {
     var axis = Axis.vertical
     let before: Bool
     let after: Bool
+    var start: CGFloat = 36
 
     var body: some View {
         let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        let (start, end): (UnitPoint, UnitPoint) = axis == .vertical ? (.top, .bottom) : (.leading, .trailing)
+        let (from, to): (UnitPoint, UnitPoint) = axis == .vertical ? (.top, .bottom) : (.leading, .trailing)
         layout {
-            edge([before ? .clear : .black, .black], start, end)
+            edge([before ? .clear : .black, .black], from, to, start)
             Color.black
-            edge([.black, after ? .clear : .black], start, end)
+            edge([.black, after ? .clear : .black], from, to, 36)
         }
         // Les ombres dépassent sur les côtés du défilement.
         .padding(axis == .vertical ? .horizontal : .vertical, -40)
     }
 
-    private func edge(_ colors: [Color], _ start: UnitPoint, _ end: UnitPoint) -> some View {
-        LinearGradient(colors: colors, startPoint: start, endPoint: end)
-            .frame(maxWidth: axis == .horizontal ? 32 : nil, maxHeight: axis == .vertical ? 36 : nil)
+    private func edge(_ colors: [Color], _ from: UnitPoint, _ to: UnitPoint, _ length: CGFloat) -> some View {
+        LinearGradient(colors: colors, startPoint: from, endPoint: to)
+            .frame(maxWidth: axis == .horizontal ? 32 : nil, maxHeight: axis == .vertical ? length : nil)
     }
 }
 

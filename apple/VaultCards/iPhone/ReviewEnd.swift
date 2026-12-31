@@ -32,7 +32,7 @@ struct ReviewEnd: View {
     let choose: () -> Void
 
     private var title: String {
-        if tally.total == 0 { return "Rien à revoir" }
+        if tally.total == 0 { return "Rien à réviser" }
         return scope.isAll ? "C'est tout pour l'instant" : scope.tags.count + (scope.untagged ? 1 : 0) > 1
             ? "C'est tout pour ces tags" : "C'est tout pour ce tag"
     }
