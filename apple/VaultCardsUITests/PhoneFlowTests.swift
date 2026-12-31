@@ -38,58 +38,76 @@ final class PhoneFlowTests: XCTestCase {
         see("Carte 1 sur 1")
     }
 
-    func testLongAnswerOpensOnePartAtATime() {
+    private func drag(_ from: CGFloat, _ to: CGFloat) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+    }
+
+    private var good: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Très bien'")).firstMatch }
+
+    func testAnswerOpensAndFoldsUnderTheQuestion() {
         launch("-demo")
         review(tag: "Philosophie")
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Très bien'")).firstMatch.exists)
-        tap("Voir la réponse")
+        XCTAssertFalse(good.exists)
+        // Tirer vers le bas ouvre, glisser vers le haut fait défiler puis replie. Rien n'est noté.
+        drag(0.25, 0.6)
+        XCTAssertTrue(good.waitForExistence(timeout: 5))
         see("obligation morale")
-        see("Touche pour voir la suite, 3 parties")
-        for left in ["2 parties", "1 partie"] {
-            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Touche pour voir la suite'"))
-                .firstMatch.tap()
-            see("Touche pour voir la suite, \(left)")
-        }
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Touche pour voir la suite'")).firstMatch.tap()
-        see("Pour tester une action")
+        for _ in 0..<6 where good.exists { drag(0.65, 0.3) }
+        XCTAssertTrue(app.buttons["Voir la réponse"].waitForExistence(timeout: 5))
+        see("Carte 1 sur 1")
+        tap("Voir la réponse")
+        XCTAssertTrue(good.waitForExistence(timeout: 5))
+    }
+
+    func testReviewScopeFollowsATagTouchedOnTheCard() {
+        launch("-demo")
+        review(tag: "Philosophie")
+        tap("Tag Bac")
+        tap("Voir ses cartes")
+        XCTAssertTrue(app.navigationBars["Bac"].waitForExistence(timeout: 5))
+        tap("Fermer")
+        see("Carte 1 sur 1")
     }
 
     func testSwipeRatesAndUndoGivesTheCardBack() {
         launch("-demo")
-        see("Carte 1 sur 8")
+        see("Carte 1 sur 10")
         tap("Voir la réponse")
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
             .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.35)))
-        see("Carte 2 sur 8")
+        see("Carte 2 sur 10")
         tap("Annuler la dernière note")
-        see("Carte 1 sur 8")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Très bien'")).firstMatch.exists)
+        see("Carte 1 sur 10")
+        XCTAssertTrue(good.waitForExistence(timeout: 5))
     }
 
     func testCreateCardWithNewTag() {
         launch("-demo-empty")
-        app.tabBars.buttons["Créer"].tap()
-        let add = app.buttons["Ajouter la carte"]
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
-        XCTAssertFalse(add.isEnabled)
-        field("Question").tap()
+        tap("Créer une carte")
+        // Le bouton n'est jamais grisé : il dit ce qui manque.
+        tap("Suivant")
+        see("Écris la question.")
         field("Question").typeText("Que vaut 2 + 2 ?")
-        field("Réponse").tap()
+        tap("Suivant")
+        tap("Ajouter la carte")
+        see("Écris la réponse.")
         field("Réponse").typeText("4")
+        tap("Fermer le clavier")
         tap("Ajouter un tag")
-        tap("Nouveau tag")
-        let name = app.textFields["Nom du tag"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText("Calcul\n")
+        let search = app.textFields["Chercher ou créer un tag"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Calcul")
+        tap("Créer « Calcul »")
         tap("Vert")
-        tap("atome")
         tap("Créer le tag")
         tap("Terminé")
         XCTAssertTrue(app.buttons["Retirer Calcul"].waitForExistence(timeout: 5))
-        XCTAssertTrue(add.isEnabled)
-        add.tap()
+        tap("Ajouter la carte")
+        XCTAssertTrue(app.buttons["Créer une autre : Carte ajoutée"].waitForExistence(timeout: 5))
         see("Carte 1 sur 1")
         see("Calcul")
     }
@@ -97,10 +115,10 @@ final class PhoneFlowTests: XCTestCase {
     func testLeavingUnsavedCardAsksFirst() {
         launch("-demo-empty")
         tap("Créer une carte")
-        field("Réponse").tap()
-        XCTAssertTrue(field("Réponse").waitForExistence(timeout: 5))
-        field("Réponse").typeText("Tokyo")
-        see("il manque la question et un tag")
+        XCTAssertTrue(field("Question").waitForExistence(timeout: 5))
+        field("Question").typeText("Tokyo")
+        tap("Fermer")
+        tap("Continuer à écrire")
         tap("Fermer")
         tap("Abandonner")
         see("Retiens ce que tu apprends")
@@ -109,6 +127,7 @@ final class PhoneFlowTests: XCTestCase {
     func testDeletionCanBeUndone() {
         launch("-demo")
         openDeck("Géographie")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Maintenant'")).firstMatch.tap()
         let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'capitale du Japon'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
@@ -120,28 +139,45 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
     }
 
-    func testDeletingATagAsksForAReplacementFirst() {
+    func testDeletingATagCanReplaceIt() {
         launch("-demo")
         openDeck("Géographie")
         tap("Modifier le tag")
-        // Le bouton du bas flotte au-dessus de la liste : la ligne doit être passée au-dessus de lui.
-        let footer = app.buttons["Enregistrer"].frame.minY
-        for _ in 0..<12 {
-            let row = app.buttons["Supprimer le tag"]
-            if row.exists, row.frame.maxY < footer { break }
-            app.swipeUp(velocity: .fast)
-        }
         tap("Supprimer le tag")
-        XCTAssertTrue(app.navigationBars["Tag de remplacement"].waitForExistence(timeout: 5))
+        see("3 cartes ont ce tag")
+        tap("Choisir des tags")
+        XCTAssertTrue(app.navigationBars["Tags de remplacement"].waitForExistence(timeout: 5))
+        tap("Remplacer et supprimer")
+        see("Choisis un tag.")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Europe'")).firstMatch.tap()
-        see("auront « Europe »")
-        tap("Supprimer")
+        tap("Remplacer et supprimer")
         XCTAssertTrue(app.buttons["Annuler : Tag supprimé"].waitForExistence(timeout: 5))
         XCTAssertFalse(band("Géographie").exists)
         see("Europe, 4 cartes")
         app.buttons["Annuler : Tag supprimé"].tap()
         XCTAssertTrue(band("Géographie").waitForExistence(timeout: 5))
         see("Europe, 2 cartes")
+    }
+
+    func testMergingATagEndsOnTheKeptOne() {
+        launch("-demo")
+        openDeck("Performance")
+        tap("Modifier le tag")
+        tap("Fusionner avec un autre tag")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Web'")).firstMatch.tap()
+        see("« Performance » disparaîtra.")
+        tap("Fusionner")
+        XCTAssertTrue(app.navigationBars["Web"].waitForExistence(timeout: 5))
+    }
+
+    func testCardsWithoutTagGetOneTogether() {
+        launch("-demo")
+        openDeck("Sans tag")
+        tap("Ajouter un tag")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Histoire'")).firstMatch.tap()
+        tap("Ajouter à 1 carte")
+        XCTAssertTrue(band("Histoire").waitForExistence(timeout: 5))
+        XCTAssertFalse(band("Sans tag").exists)
     }
 
     func testSortingKeepsAndDiscards() {

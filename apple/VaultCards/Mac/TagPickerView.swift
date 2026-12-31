@@ -38,7 +38,7 @@ struct TagPickerView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(selection.selected, id: \.self) { name in
-                                    Button { message = selection.toggle(name) } label: {
+                                    Button { selection.toggle(name) } label: {
                                         Label(name, systemImage: "xmark.circle.fill").labelStyle(TrailingIcon())
                                     }
                                     .buttonStyle(.bordered)
@@ -63,7 +63,7 @@ struct TagPickerView: View {
                 ForEach(letters, id: \.self) { letter in
                     Section(letter) {
                         ForEach(sections[letter] ?? [], id: \.name) { tag in
-                            Button { message = selection.toggle(tag.name) } label: {
+                            Button { selection.toggle(tag.name) } label: {
                                 HStack {
                                     Text(tag.name)
                                     Spacer()
@@ -92,7 +92,7 @@ struct TagPickerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Valider") {
-                        onDone(selection.selected)
+                        onDone(selection.ordered)
                         dismiss()
                     }
                 }

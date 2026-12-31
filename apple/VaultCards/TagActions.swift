@@ -12,6 +12,9 @@ struct TagBook: Equatable {
 
     var styles: [TagStyle] { Array(byKey.values) }
 
+    /// Tags réglés et non supprimés, même sans carte.
+    var known: [String] { byKey.values.filter { $0.deletedAt == nil }.map(\.name) }
+
     /// Un tag jamais réglé a une couleur stable tirée de son nom, et sa première lettre pour icône.
     func style(_ name: String) -> TagStyle {
         byKey[Tags.key(name)] ?? TagStyle(name: name, color: TagColor.automatic(for: name).rawValue)
@@ -38,11 +41,11 @@ enum TagActions {
         change(old, target, notice, context, sync, notices) { Tags.replacing(old.name, with: target.name, in: $0) }
     }
 
-    /// Supprime le tag. Les cartes sont gardées ; celles qui n'avaient que lui reçoivent `replacement`.
-    static func delete(_ style: TagStyle, replacement: String?, _ context: ModelContext, _ sync: SyncService,
+    /// Supprime le tag. Ses cartes sont gardées et reçoivent `replacements`, sans doublon.
+    static func delete(_ style: TagStyle, replacements: [String], _ context: ModelContext, _ sync: SyncService,
                        _ notices: Notices) {
         change(style, nil, "Tag supprimé", context, sync, notices) {
-            Tags.removing(style.name, replacement: replacement, in: $0) ?? $0
+            Tags.removing(style.name, replacements: replacements, in: $0)
         }
     }
 

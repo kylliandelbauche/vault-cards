@@ -1,17 +1,10 @@
 import Foundation
 
-/// Icônes proposées pour un tag : SF Symbols présents depuis iOS 18, rangés par thème. Les mots servent à la recherche.
+/// Icônes proposées pour un tag : SF Symbols présents depuis iOS 18, rangés par thème. Le premier mot est lu par VoiceOver.
 enum TagIcons {
-    enum Theme: String, CaseIterable, Identifiable {
-        case all = "Tous", study = "Études", work = "Travail", leisure = "Loisirs"
-        var id: Self { self }
-    }
-
     struct Icon: Identifiable {
         let id: String
-        let theme: Theme
         let words: String
-        /// Premier mot, lu par VoiceOver.
         var label: String { String(words.split(separator: ",")[0]) }
     }
 
@@ -55,15 +48,8 @@ enum TagIcons {
         ("tree", "arbre, forêt, nature, jardin"), ("mountain.2", "montagne, randonnée, nature"), ("house", "maison, famille, logement"),
         ("heart", "cœur, amour, favori, santé"), ("star", "étoile, favori, important"), ("flag", "drapeau, objectif, pays"),
         ("gift", "cadeau, fête, anniversaire"), ("tshirt", "vêtement, mode, couture"), ("bubble.left.and.bubble.right", "conversation, discussion, communication"),
-    ].enumerated().map { index, icon in
-        Icon(id: icon.0, theme: index < 24 ? .study : index < 48 ? .work : .leisure, words: icon.1)
-    }
+    ].map { Icon(id: $0.0, words: $0.1) }
 
-    static func search(_ query: String, in theme: Theme) -> [Icon] {
-        let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "fr")) }
-        let words = fold(query).split(separator: " ")
-        return all.filter { icon in
-            (theme == .all || icon.theme == theme) && words.allSatisfy { fold(icon.words).contains($0) }
-        }
-    }
+    static let emojis = "📚 ✏️ 🧠 💡 🔬 🧪 🧬 🔭 🌍 🗺️ 🏛️ ⚖️ 🗣️ 🎓 🧮 💻 🤖 📈 💶 🩺 🎨 🎵 🎸 🎬 📷 ⚽️ 🏃 🧘 🍳 ☕️ 🌱 🐶 ✈️ 🚗 🏠 ❤️ ⭐️ 🔥 🎯 🎁"
+        .split(separator: " ").map(String.init)
 }

@@ -37,7 +37,7 @@ final class TagStyleTests: XCTestCase {
         let out = try FolderSync.run(folder, input(b, []))
         XCTAssertEqual(out.problems.count, 1)
         XCTAssertEqual(out.incomingTags.map(\.tag.color), ["turquoise"])
-        XCTAssertEqual(out.incomingTags[0].tag.tagColor, TagColor.automatic(for: "Art"))
+        XCTAssertEqual(out.incomingTags[0].tag.tint, TagTint(.automatic(for: "Art")))
     }
 
     func testLastWriteWins() {
@@ -50,46 +50,131 @@ final class TagStyleTests: XCTestCase {
     func testRenameMergeAndRemove() {
         XCTAssertEqual(Tags.replacing("web", with: "Internet", in: ["Art", "Web", "Code"]), ["Art", "Internet", "Code"])
         XCTAssertEqual(Tags.replacing("Web", with: "Art", in: ["Art", "Web"]), ["Art"])
-        XCTAssertEqual(Tags.removing("web", replacement: nil, in: ["Art", "Web"]), ["Art"])
-        XCTAssertNil(Tags.removing("Web", replacement: nil, in: ["Web"]))
-        XCTAssertEqual(Tags.removing("Web", replacement: "Art", in: ["Web"]), ["Art"])
-        XCTAssertEqual(Tags.removing("Web", replacement: "Art", in: []), [])
+        XCTAssertEqual(Tags.removing("web", replacements: [], in: ["Art", "Web"]), ["Art"])
+        XCTAssertEqual(Tags.removing("Web", replacements: [], in: ["Web"]), [])
+        XCTAssertEqual(Tags.removing("Web", replacements: ["Art", "Code"], in: ["Bio", "Web", "art"]), ["Bio", "Art", "Code"])
+        XCTAssertEqual(Tags.removing("Web", replacements: ["Art"], in: ["Bio"]), ["Bio"])
     }
 
     func testChosenTagsComeFirst() {
         XCTAssertEqual(Tags.adding(["Bio", "Cours"], to: ["cours", "A", "B", "C", "D"]), ["Bio", "Cours", "A", "B", "C"])
+        let many = (0..<7).map { "T\($0)" }
+        XCTAssertEqual(Tags.adding(many, to: ["A"]), many)
     }
 
     func testShelfPutsDueFirstAndKeepsEmptyTags() {
-        let counts = [TagCount(name: "Art", total: 9, today: 0), TagCount(name: "Web", total: 2, today: 1)]
+        let counts = [TagCount(name: "Art", total: 9, today: 0), TagCount(name: "Web", total: 2, today: 1),
+                      TagCount(name: "Code", total: 1, today: 3)]
         let styles = [TagStyle(name: "web", color: "blue"), TagStyle(name: "Cuisine", color: "gray"),
                       TagStyle(name: "Ancien", color: "gray", deletedAt: 1)]
-        XCTAssertEqual(Tags.shelf(counts, styles: styles).map(\.name), ["Web", "Art", "Cuisine"])
+        XCTAssertEqual(Tags.shelf(counts, styles: styles).map(\.name), ["Code", "Web", "Art", "Cuisine"])
+    }
+
+    func testFreeColorAndMarkTravelInTheSameFields() throws {
+        let folder = MemoryFolder()
+        let tag = TagStyle(name: "Guitare", icon: TagMark.emoji("🎸").icon, color: RGB(0x123456).hex)
+        _ = try FolderSync.run(folder, input(a, [TagEvent(device: a, at: 1, tag: tag)]))
+        let read = try FolderSync.run(folder, input(b, []))
+        XCTAssertEqual(read.incomingTags.map(\.tag), [tag])
+        XCTAssertEqual(read.incomingTags[0].tag.mark, .emoji("🎸"))
+        XCTAssertEqual(tag.tint, TagTint(custom: RGB(0x123456)))
+    }
+
+    func testMark() {
+        XCTAssertEqual(TagStyle(name: "A", color: "blue").mark, .letter)
+        XCTAssertEqual(TagStyle(name: "A", icon: "cart", color: "blue").mark, .symbol("cart"))
+        XCTAssertEqual(TagMark.typed(" ABCD "), .text("ABC"))
+        XCTAssertEqual(TagMark.typed("  "), .letter)
+        XCTAssertEqual(TagStyle(name: "A", icon: "emoji:👩‍🔬👍", color: "blue").mark, .emoji("👩‍🔬"))
+    }
+
+    /// Texte noir sur le fond et icône blanche sur la pastille : au moins 4,5 pour toute couleur choisie.
+    func testEveryFreeColorStaysReadable() {
+        let steps = stride(from: 0.0, through: 1.0, by: 0.2)
+        for r in steps { for g in steps { for b in steps {
+            let tint = TagTint(custom: RGB(r: r, g: g, b: b))
+            XCTAssertGreaterThan(tint.base.contrast(with: RGB(0x0D0D0F)), 4.5, tint.base.hex)
+            XCTAssertGreaterThan(tint.deep.contrast(with: RGB(0xFFFFFF)), 4.5, tint.deep.hex)
+        } } }
+    }
+
+    func testHex() {
+        XCTAssertEqual(RGB(hex: "#7FA2FF")?.hex, "#7FA2FF")
+        XCTAssertNil(RGB(hex: "7FA2FF"))
+        XCTAssertNil(RGB(hex: "#7FA2F"))
+        XCTAssertNil(RGB(hex: "#+12345"))
     }
 }
 
-final class AnswerLayersTests: XCTestCase {
-    func testParagraphs() {
-        XCTAssertEqual(AnswerLayers.split("Un.\n\nDeux,\nsuite.\r\n\r\n\r\nTrois."), ["Un.", "Deux,\nsuite.", "Trois."])
-        XCTAssertEqual(AnswerLayers.split("Un.\nDeux."), ["Un.", "Deux."])
+final class AnswerTests: XCTestCase {
+    func testTextKeepsItsLines() {
+        XCTAssertEqual(AnswerText.display("\r\nUn.\r\n\r\nTrois :\n- A\n* B\n"), "Un.\n\nTrois :\n• A\n• B")
+        XCTAssertEqual(AnswerText.display(" \n "), "")
     }
 
-    func testListStaysWithItsIntroduction() {
-        XCTAssertEqual(AnswerLayers.split("Trois couches :\n- A\n- B\nFin."), ["Trois couches :\n• A\n• B", "Fin."])
-        XCTAssertEqual(AnswerLayers.split("Étapes\n1. A\n2) B"), ["Étapes\n1. A\n2) B"])
+    // Courte : 200 de haut, tout tient. Longue : 800 dans 400, il reste 394 à lire puis 369 à replier.
+    private let short = AnswerSlide(answer: 200, room: 400), long = AnswerSlide(answer: 800, room: 400)
+
+    func testBounds() {
+        XCTAssertEqual(short.folded, 163)
+        XCTAssertEqual(short.end, 0)
+        XCTAssertEqual(long.end, 394)
+        XCTAssertEqual(long.folded, 763)
+        XCTAssertEqual(short.dragged(from: 163, by: 50), 163)
+        XCTAssertEqual(short.dragged(from: 163, by: -500), 0)
     }
 
-    func testLongTextWithoutParagraphStaysWhole() {
-        let long = String(repeating: "Une phrase. ", count: 200)
-        XCTAssertEqual(AnswerLayers.split(long).count, 1)
-        XCTAssertFalse(AnswerLayers.isShort(AnswerLayers.split(long)))
+    func testClosedAnswerOpensPastFortyPointsOrWithAFlick() {
+        XCTAssertFalse(short.release(at: 130, from: 163, wasOpen: false, velocity: 0).open)
+        XCTAssertTrue(short.release(at: 120, from: 163, wasOpen: false, velocity: 0).open)
+        XCTAssertEqual(long.release(at: 750, from: 763, wasOpen: false, velocity: -0.5),
+                       .init(hidden: 0, open: true, duration: 0.32))
     }
 
-    func testShort() {
-        XCTAssertTrue(AnswerLayers.isShort(["En fait"]))
-        XCTAssertFalse(AnswerLayers.isShort(["En fait", "Suite"]))
-        XCTAssertFalse(AnswerLayers.isShort(["Une réponse qui fait plus de quelques mots."]))
-        XCTAssertEqual(AnswerLayers.split(" \n "), [])
+    func testShortAnswerFoldsPastThirtyPercentOrWithAFlick() {
+        XCTAssertEqual(short.release(at: 40, from: 0, wasOpen: true, velocity: 0), .init(hidden: 0, open: true, duration: 0.32))
+        XCTAssertFalse(short.release(at: 60, from: 0, wasOpen: true, velocity: 0).open)
+        XCTAssertFalse(short.release(at: 10, from: 0, wasOpen: true, velocity: 1).open)
+    }
+
+    func testFlickThroughALongAnswerStopsAtItsEnd() {
+        XCTAssertEqual(long.release(at: 300, from: 0, wasOpen: true, velocity: 3), .init(hidden: 394, open: true, duration: 0.9))
+        XCTAssertEqual(long.release(at: 600, from: 0, wasOpen: true, velocity: 3).hidden, 394)
+        XCTAssertFalse(long.release(at: 420, from: 380, wasOpen: true, velocity: 1).open)
+        XCTAssertEqual(long.release(at: 100, from: 0, wasOpen: true, velocity: 0), .init(hidden: 100, open: true, duration: 0))
+        XCTAssertEqual(long.release(at: 100, from: 200, wasOpen: true, velocity: -1).hidden, 0)
+    }
+}
+
+final class FoundTests: XCTestCase {
+    func testRangesIgnoreAccentsAndCase() {
+        let text = "Néerlandais et ANglais"
+        XCTAssertEqual(Found.ranges(of: "an", in: text).map { String(text[$0]) }, ["an", "AN"])
+        XCTAssertEqual(Found.ranges(of: "neer", in: text).map { String(text[$0]) }, ["Néer"])
+        XCTAssertEqual(Found.ranges(of: " ", in: text), [])
+    }
+
+    func testExcerptShowsTheFoundWord() {
+        let text = "Une hausse des taux trop forte\npeut entrer en récession."
+        XCTAssertEqual(Found.excerpt(text, query: "recession"), "… peut entrer en récession.")
+        XCTAssertEqual(Found.excerpt(text, query: "hausse"), "Une hausse des taux trop forte peut entrer en récession.")
+        XCTAssertEqual(Found.excerpt("Rien ici", query: "x"), "Rien ici")
+    }
+}
+
+final class DrawerTests: XCTestCase {
+    func testEachCardIsInOneDrawer() {
+        let day: Millis = 86_400_000
+        let cards = ["neuve", "a", "b"].map { Card(id: $0, source: .manual, front: $0, back: "r", tags: []) }
+        let reviews = [Review(id: "1", cardId: "a", rating: .good, reviewedAt: 0),
+                       Review(id: "2", cardId: "b", rating: .good, reviewedAt: 0),
+                       Review(id: "3", cardId: "b", rating: .good, reviewedAt: 20 * day)]
+        let dueA = stateFromReviews([reviews[0]]).due, dueB = stateFromReviews([reviews[1], reviews[2]]).due
+        func ids(_ now: Millis) -> [Drawer: [String]] { drawers(cards, reviews, now: now).mapValues { $0.map(\.id) } }
+        XCTAssertEqual(ids(dueB - 8 * day), [.fresh: ["neuve"], .now: ["a"], .later: ["b"]])
+        XCTAssertEqual(ids(dueB - 7 * day), [.fresh: ["neuve"], .now: ["a"], .week: ["b"]])
+        XCTAssertEqual(ids(dueB), [.fresh: ["neuve"], .now: ["a", "b"]])
+        XCTAssertLessThan(dueA, dueB)
     }
 }
 

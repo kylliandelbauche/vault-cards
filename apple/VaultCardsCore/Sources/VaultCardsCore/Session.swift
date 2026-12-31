@@ -80,11 +80,14 @@ public func inScope(_ cards: [Card], ids: Set<String>?) -> [Card] {
     return cards.filter { ids.contains($0.id) }
 }
 
-/// Cartes qui portent au moins un de ces tags ; sans tag choisi, toutes. À filtrer avant la file : une carte à plusieurs
+/// Cartes qui portent au moins un de ces tags, et celles sans tag si `untagged` ; sans choix, toutes. À filtrer avant la file : une carte à plusieurs
 /// tags n'y est qu'une fois, et le quota de nouvelles reste global puisqu'il se lit dans les révisions.
-public func inScope(_ cards: [Card], tags: [String]) -> [Card] {
+public func inScope(_ cards: [Card], tags: [String], untagged: Bool = false) -> [Card] {
     let keys = Set(tags.map(Tags.key))
-    return keys.isEmpty ? cards : cards.filter { card in card.tags.contains { keys.contains(Tags.key($0)) } }
+    guard !keys.isEmpty || untagged else { return cards }
+    return cards.filter { card in
+        card.tags.contains { keys.contains(Tags.key($0)) } || untagged && card.displayTags.isEmpty
+    }
 }
 
 /// Session en cours remise à jour après un changement (synchro, modification, nouvelle échéance) : contenus et états

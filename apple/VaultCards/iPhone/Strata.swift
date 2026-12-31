@@ -1,70 +1,42 @@
 #if os(iOS)
+import Combine
 import SwiftUI
 import VaultCardsCore
 
-/// Couleurs de la direction « Strates » : chaque tag donne sa couleur au fond, et ses teintes aux couches.
+/// Couleurs de la direction « Strates » : le tag principal donne sa couleur au fond, et ses teintes aux couches.
 struct Strata: Equatable {
-    let color: TagColor
+    private let tint: TagTint
+    private let isNeutral: Bool
 
-    private struct RGB {
-        let r, g, b: Double
+    init(_ tint: TagTint) { (self.tint, isNeutral) = (tint, false) }
 
-        init(_ hex: UInt32) {
-            r = Double((hex >> 16) & 0xFF) / 255
-            g = Double((hex >> 8) & 0xFF) / 255
-            b = Double(hex & 0xFF) / 255
-        }
+    private init() { (tint, isNeutral) = (TagTint(.gray), true) }
 
-        private init(r: Double, g: Double, b: Double) { (self.r, self.g, self.b) = (r, g, b) }
-
-        func mix(_ o: RGB, _ t: Double) -> RGB {
-            RGB(r: r + (o.r - r) * t, g: g + (o.g - g) * t, b: b + (o.b - b) * t)
-        }
-
-        var ui: UIColor { UIColor(red: r, green: g, blue: b, alpha: 1) }
-    }
+    /// Sans tag : fond gris clair, celui de l'onglet « Cartes ».
+    static let neutral = Strata()
 
     private static let white = RGB(0xFFFFFF), night = RGB(0x101114), sheet = RGB(0x222328)
 
     private static func dynamic(_ light: RGB, _ dark: RGB) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark.ui : light.ui })
-    }
-
-    private var base: RGB {
-        switch color {
-        case .blue: RGB(0x7FA2FF)
-        case .pink: RGB(0xFF9DB0)
-        case .green: RGB(0x6FD6B4)
-        case .orange: RGB(0xFFC27A)
-        case .purple: RGB(0xC6A6FF)
-        case .gray: RGB(0xD3D7DF)
-        }
+        Color(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? dark : light) })
     }
 
     /// Fond d'écran. En sombre, la même couleur très assombrie.
-    var page: Color { Self.dynamic(base, Self.night.mix(base, 0.24)) }
+    var page: Color { isNeutral ? Self.shelf : Self.dynamic(tint.base, Self.night.mix(tint.base, 0.24)) }
 
     /// Bande d'un tag dans « Cartes ».
-    var band: Color { Self.dynamic(base, Self.night.mix(base, 0.42)) }
+    var band: Color { Self.dynamic(tint.base, Self.night.mix(tint.base, 0.42)) }
 
-    /// Pastille d'icône foncée : l'icône blanche s'y lit dans les deux apparences.
-    var badge: Color {
-        let deep = switch color {
-        case .blue: RGB(0x2F55D4)
-        case .pink: RGB(0xC2274B)
-        case .green: RGB(0x0F7A5A)
-        case .orange: RGB(0xA85800)
-        case .purple: RGB(0x7440CC)
-        case .gray: RGB(0x565D6B)
-        }
-        return Color(uiColor: deep.ui)
-    }
+    /// Pastille d'icône et tag principal : le blanc s'y lit dans les deux apparences.
+    var badge: Color { Color(uiColor: UIColor(tint.deep)) }
 
-    /// Teinte de la couche `index` de la réponse. Au-delà de trois, les deux dernières alternent.
+    /// Contour du champ actif et curseur.
+    var accent: Color { Self.dynamic(tint.deep, tint.base) }
+
+    /// Teinte de la couche `index` sous la première : réponse, tiroirs, étapes.
     func layer(_ index: Int) -> Color {
-        let steps = [0.2, 0.41, 0.66]
-        let i = index < 3 ? index : 1 + (index - 1) % 2
-        return Self.dynamic(Self.white.mix(base, steps[i]), Self.sheet.mix(base, [0.12, 0.2, 0.28][i]))
+        let i = min(index, 2)
+        return Self.dynamic(Self.white.mix(tint.base, [0.2, 0.41, 0.66][i]), Self.sheet.mix(tint.base, [0.24, 0.33, 0.42][i]))
     }
 
     /// Couche posée au-dessus : question, champ, ligne de carte.
@@ -74,45 +46,26 @@ struct Strata: Equatable {
     /// Bouton d'action et choix actif, avec `onInk` dessus.
     static let ink = dynamic(RGB(0x0D0D0F), white)
     static let onInk = dynamic(white, RGB(0x0D0D0F))
+    static let muted = dynamic(RGB(0x55555C), RGB(0xA9ABB4))
+    static let error = dynamic(RGB(0xB3122E), RGB(0xFF8A8A))
+    static let shadow = dynamic(RGB(0x0F1432), RGB(0x000000)).opacity(0.2)
 
     static let radius: CGFloat = 32
     /// Une couche glisse sous la précédente.
     static let overlap: CGFloat = 26
-    static let gutter: CGFloat = 14
+    static let gutter: CGFloat = 16
     static let maxWidth: CGFloat = 560
 }
 
-extension TagStyle {
-    var strata: Strata { Strata(color: tagColor) }
-
-    /// nil si aucune icône n'est choisie, ou si elle vient d'une version d'iOS plus récente.
-    var symbol: String? { icon.flatMap { UIImage(systemName: $0) == nil ? nil : $0 } }
-
-    var initial: String { String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased() }
+extension UIColor {
+    convenience init(_ color: RGB) { self.init(red: color.r, green: color.g, blue: color.b, alpha: 1) }
 }
 
-/// Icône d'un tag, ou sa première lettre.
-struct TagBadge: View {
-    let style: TagStyle
-    var size: CGFloat = 42
-    /// Sur une bande colorée : pastille claire, icône foncée.
-    var onBand = false
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-
-    var body: some View {
-        let side = size * min(scale, 1.4)
-        Group {
-            if let symbol = style.symbol {
-                Image(systemName: symbol).font(.system(size: side * 0.42, weight: .medium))
-            } else {
-                Text(style.initial).font(.system(size: side * 0.44, weight: .bold))
-            }
-        }
-        .foregroundStyle(onBand ? Color.primary : .white)
-        .frame(width: side, height: side)
-        .background(onBand ? AnyShapeStyle(Strata.top.opacity(0.75)) : AnyShapeStyle(style.strata.badge),
-                    in: RoundedRectangle(cornerRadius: side * 0.36))
-        .accessibilityHidden(true)
+extension RGB {
+    init(_ color: UIColor) {
+        var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        self.init(r: r, g: g, b: b)
     }
 }
 
@@ -134,9 +87,14 @@ extension View {
         return self
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, depth == 0 ? 0 : Strata.overlap)
-            .background { shape.fill(fill).shadow(color: .black.opacity(0.22), radius: 7, y: 8) }
+            .background { shape.fill(fill).shadow(color: Strata.shadow, radius: 7, y: 8) }
             .contentShape(shape)
             .zIndex(-Double(depth))
+    }
+
+    /// Fond posé d'un champ, d'une bulle ou d'un groupe de lignes.
+    func raised<S: Shape>(_ shape: S, fill: Color = Strata.top) -> some View {
+        background { shape.fill(fill).shadow(color: Strata.shadow, radius: 5, y: 4) }.contentShape(shape)
     }
 
     /// Commande flottante : verre teinté, ou couche opaque avant iOS 26.
@@ -144,18 +102,66 @@ extension View {
         let fill = active ? Strata.ink : Strata.top
         #if compiler(>=6.2)
         if #available(iOS 26, *) {
-            self.contentShape(shape).glassEffect(.regular.tint(fill.opacity(active ? 1 : 0.8)).interactive(), in: shape)
+            self.contentShape(shape).glassEffect(.regular.tint(fill.opacity(active ? 1 : 0.6)).interactive(), in: shape)
         } else {
-            self.contentShape(shape).background { shape.fill(fill).shadow(color: .black.opacity(0.14), radius: 6, y: 3) }
+            raised(shape, fill: fill)
         }
         #else
-        self.contentShape(shape).background { shape.fill(fill).shadow(color: .black.opacity(0.14), radius: 6, y: 3) }
+        raised(shape, fill: fill)
         #endif
     }
 
     /// Colonne lisible sur grand écran.
     func column() -> some View {
         frame(maxWidth: Strata.maxWidth).frame(maxWidth: .infinity)
+    }
+
+    /// Un défilement s'efface du côté où il reste du contenu, au lieu d'être coupé net.
+    func faded(_ axis: Axis = .vertical) -> some View { modifier(ScrollFade(axis: axis)) }
+}
+
+private struct ScrollFade: ViewModifier {
+    let axis: Axis
+    @State private var hidden = Hidden()
+
+    private struct Hidden: Equatable {
+        var before = false, after = false
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Hidden.self) { g in
+                let (offset, size, room) = axis == .vertical
+                    ? (g.contentOffset.y + g.contentInsets.top, g.contentSize.height,
+                       g.containerSize.height - g.contentInsets.top - g.contentInsets.bottom)
+                    : (g.contentOffset.x + g.contentInsets.leading, g.contentSize.width,
+                       g.containerSize.width - g.contentInsets.leading - g.contentInsets.trailing)
+                return Hidden(before: offset > 2, after: size - offset - room > 2)
+            } action: { _, now in hidden = now }
+            .mask { FadeMask(axis: axis, before: hidden.before, after: hidden.after) }
+    }
+}
+
+struct FadeMask: View {
+    var axis = Axis.vertical
+    let before: Bool
+    let after: Bool
+
+    var body: some View {
+        let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let (start, end): (UnitPoint, UnitPoint) = axis == .vertical ? (.top, .bottom) : (.leading, .trailing)
+        layout {
+            edge([before ? .clear : .black, .black], start, end)
+            Color.black
+            edge([.black, after ? .clear : .black], start, end)
+        }
+        // Les ombres dépassent sur les côtés du défilement.
+        .padding(axis == .vertical ? .horizontal : .vertical, -40)
+    }
+
+    private func edge(_ colors: [Color], _ start: UnitPoint, _ end: UnitPoint) -> some View {
+        LinearGradient(colors: colors, startPoint: start, endPoint: end)
+            .frame(maxWidth: axis == .horizontal ? 32 : nil, maxHeight: axis == .vertical ? 36 : nil)
     }
 }
 
@@ -179,12 +185,11 @@ struct RoundButton: View {
     }
 }
 
-/// Bouton principal, un seul par écran.
+/// Bouton principal, un seul par écran. Jamais grisé : s'il manque quelque chose, l'écran le dit au toucher (`ErrorBubble`).
 struct InkButton: View {
     let title: String
     var busy = false
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
@@ -192,13 +197,26 @@ struct InkButton: View {
                 if busy { ProgressView().tint(Strata.onInk) }
                 Text(title).font(.headline).multilineTextAlignment(.center)
             }
-            .foregroundStyle(enabled ? Strata.onInk : Color.primary.opacity(0.55))
+            .foregroundStyle(Strata.onInk)
             .padding(.horizontal, Space.l)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(enabled ? AnyShapeStyle(Strata.ink) : AnyShapeStyle(Strata.top.opacity(0.6)), in: Capsule())
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(Strata.ink, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
+    }
+}
+
+/// Bouton secondaire, sous le bouton principal.
+struct GlassButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 54).floating(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -211,142 +229,161 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// Choix unique en pastilles.
-struct PillPicker<Value: Hashable>: View {
+/// Choix unique, une part égale par option.
+struct SegmentPicker<Value: Hashable>: View {
     let title: String
     let options: [(Value, String)]
     @Binding var selection: Value
+    @Namespace private var space
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Space.s) {
-                ForEach(options, id: \.0) { value, name in
-                    let on = value == selection
-                    Button { selection = value } label: {
-                        Text(name).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(on ? Strata.onInk : Color.primary)
-                            .padding(.horizontal, Space.l)
-                            .frame(minHeight: 44)
-                            .background(on ? AnyShapeStyle(Strata.ink) : AnyShapeStyle(Strata.top.opacity(0.6)), in: Capsule())
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityAddTraits(on ? .isSelected : [])
+        HStack(spacing: 0) {
+            ForEach(options, id: \.0) { value, name in
+                let on = value == selection
+                Button { withAnimation(.snappy(duration: 0.25)) { selection = value } } label: {
+                    Text(name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if on { Capsule().fill(Strata.top).matchedGeometryEffect(id: "choice", in: space) }
+                        }
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(title)
         }
-        .scrollClipDisabled()
+        .padding(2)
+        .background(Color.primary.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }
 
-/// Tags d'une carte, retirables, et « + Ajouter ».
-struct TagChips: View {
-    let tags: [String]
-    let remove: (String) -> Void
-    let add: () -> Void
-    @Environment(\.tagBook) private var book
-
-    var body: some View {
-        FlowLayout(spacing: Space.s) {
-            ForEach(tags, id: \.self) { name in
-                Button { remove(name) } label: {
-                    HStack(spacing: Space.s) {
-                        TagBadge(style: book.style(name), size: 26)
-                        Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Image(systemName: "xmark").font(.caption.weight(.bold)).opacity(0.6)
-                    }
-                    .padding(.leading, 9).padding(.trailing, Space.m)
-                    .frame(minHeight: 44)
-                    .background(Strata.top, in: Capsule())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Retirer \(name)")
-            }
-            if tags.count < Tags.maxPerCard {
-                Button(action: add) {
-                    Label("Ajouter", systemImage: "plus").font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, Space.l).frame(minHeight: 44)
-                        .background(Strata.top, in: Capsule())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Ajouter un tag")
-            }
-        }
-    }
-}
-
-/// Rangées successives : un élément qui ne tient plus passe à la ligne.
-struct FlowLayout: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let frames = place(subviews, width)
-        return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, place(subviews, bounds.width)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                       proposal: ProposedViewSize(frame.size))
-        }
-    }
-
-    private func place(_ subviews: Subviews, _ width: CGFloat) -> [CGRect] {
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
-        return subviews.map { view in
-            var size = view.sizeThatFits(.unspecified)
-            size.width = min(size.width, width)
-            if x > 0 && x + size.width > width {
-                (x, y, row) = (0, y + row + spacing, 0)
-            }
-            defer {
-                x += size.width + spacing
-                row = max(row, size.height)
-            }
-            return CGRect(origin: CGPoint(x: x, y: y), size: size)
-        }
-    }
-}
-
-/// Titre de champ sur fond coloré.
+/// Titre d'un champ ou d'un bloc.
 struct StrataLabel: View {
     let text: String
 
+    init(_ text: String) { self.text = text }
+
     var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).padding(.leading, Space.s).accessibilityAddTraits(.isHeader)
+        Text(text).font(.subheadline.weight(.semibold)).padding(.leading, 6).accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Feuille : titre centré, fermeture à gauche, fond coloré, bouton principal fixé en bas.
-struct StrataSheet<Content: View, Footer: View>: View {
+/// Champ de recherche posé sur la page.
+struct SearchField: View {
+    let prompt: String
+    @Binding var query: String
+    var focus: FocusState<Bool>.Binding?
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: "magnifyingglass").font(.body.weight(.medium)).accessibilityHidden(true)
+            field.submitLabel(.search).autocorrectionDisabled()
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.bold)).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .padding(.leading, Space.l).padding(.trailing, query.isEmpty ? Space.l : 0)
+        .frame(minHeight: 48)
+        .raised(Capsule())
+    }
+
+    @ViewBuilder private var field: some View {
+        let text = TextField(prompt, text: $query, prompt: Text(prompt).foregroundStyle(Strata.muted))
+        if let focus { text.focused(focus) } else { text }
+    }
+}
+
+/// Message d'erreur flottant, 12 points au-dessus du bouton : rien ne se décale.
+struct ErrorBubble: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            if let text {
+                Label(text, systemImage: "exclamationmark.circle").font(.footnote.weight(.semibold))
+                    .foregroundStyle(Strata.error)
+                    .padding(.horizontal, Space.l).frame(minHeight: 44)
+                    .raised(Capsule())
+                    .fixedSize()
+                    .frame(height: 0, alignment: .bottom)
+                    .offset(y: -12)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    .onAppear { AccessibilityNotification.Announcement(text).post() }
+            }
+        }
+        .animation(.snappy, value: text)
+    }
+}
+
+@MainActor func closeKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+/// Feuille : titre centré, fermeture à gauche, bouton principal fixé en bas. Quand le clavier est ouvert, ✓ le ferme sans
+/// rien enregistrer ; glisser vers le bas ou toucher à côté aussi.
+struct StrataSheet<Pinned: View, Content: View, Footer: View>: View {
     let title: String
     var page = Strata.shelf
+    /// Le contenu tient dans l'écran et place lui-même ses défilements.
+    var fixed = false
+    /// Formulaire : pendant la saisie, la ligne écrite reste au-dessus du bouton.
+    var isForm = false
     let close: () -> Void
+    /// Corbeille en haut à droite, remplacée par ✓ quand le clavier est ouvert.
+    var delete: (() -> Void)?
+    @ViewBuilder var pinned: () -> Pinned
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
+    @State private var typing = false
+    @State private var position = ScrollPosition(edge: .top)
+
+    private static var began: some Publisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification))
+    }
+
+    private static var ended: some Publisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification))
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.l, content: content)
-                    .padding(.horizontal, Strata.gutter).padding(.vertical, Space.m)
-                    .column()
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: Space.s, content: footer)
-                    .padding(.horizontal, Strata.gutter).padding(.vertical, Space.s)
-                    .column()
-                    // Le contenu qui défile s'efface sous le bouton.
-                    .background {
-                        LinearGradient(stops: [.init(color: page.opacity(0), location: 0), .init(color: page, location: 0.25)],
-                                       startPoint: .top, endPoint: .bottom)
-                            .padding(.top, -Space.l).ignoresSafeArea()
+            VStack(spacing: Space.m) {
+                if Pinned.self != EmptyView.self {
+                    VStack(alignment: .leading, spacing: Space.m, content: pinned)
+                        .padding(.horizontal, Strata.gutter).column()
+                }
+                if fixed {
+                    VStack(alignment: .leading, spacing: Space.m, content: content)
+                        .padding(.horizontal, Strata.gutter).column()
+                        .frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Space.m, content: content)
+                            .padding(.horizontal, Strata.gutter).padding(.bottom, Space.m)
+                            .column()
                     }
+                    .scrollDismissesKeyboard(.interactively)
+                    .scrollPosition($position)
+                    .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.visibleRect.height] } action: { _, _ in
+                        if isForm && typing { position.scrollTo(edge: .bottom) }
+                    }
+                    .faded()
+                }
+                VStack(spacing: Space.m, content: footer)
+                    .padding(.horizontal, Strata.gutter).padding(.bottom, Space.s)
+                    .column()
             }
+            .padding(.top, typing ? 6 : Space.l)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: closeKeyboard)
             .background(page.ignoresSafeArea())
             .animation(.smooth, value: page)
             .navigationTitle(title)
@@ -355,9 +392,43 @@ struct StrataSheet<Content: View, Footer: View>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Fermer", systemImage: "xmark", action: close).labelStyle(.iconOnly)
                 }
+                if typing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Fermer le clavier", systemImage: "checkmark", action: closeKeyboard).labelStyle(.iconOnly)
+                    }
+                } else if let delete {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Supprimer la carte", systemImage: "trash", action: delete).labelStyle(.iconOnly)
+                    }
+                }
             }
         }
         .tint(.primary)
+        // Suit la saisie et non le clavier à l'écran : ✓ existe aussi avec un clavier externe.
+        .onReceive(Self.began) { _ in typing = true }
+        .onReceive(Self.ended) { _ in typing = false }
     }
 }
+
+extension StrataSheet where Pinned == EmptyView {
+    init(title: String, page: Color = Strata.shelf, fixed: Bool = false, isForm: Bool = false, close: @escaping () -> Void,
+         delete: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content, @ViewBuilder footer: @escaping () -> Footer) {
+        self.init(title: title, page: page, fixed: fixed, isForm: isForm, close: close, delete: delete, pinned: { EmptyView() }, content: content, footer: footer)
+    }
+}
+
+/// Texte avec les mots cherchés surlignés.
+func highlighted(_ text: String, _ query: String) -> AttributedString {
+    var out = AttributedString(), last = text.startIndex
+    for range in Found.ranges(of: query, in: text) {
+        out += AttributedString(text[last..<range.lowerBound])
+        var word = AttributedString(text[range])
+        word.backgroundColor = .blue.opacity(0.25)
+        out += word
+        last = range.upperBound
+    }
+    return out + AttributedString(text[last...])
+}
+
+func cardCount(_ count: Int) -> String { "\(count) carte\(count > 1 ? "s" : "")" }
 #endif

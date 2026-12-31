@@ -42,6 +42,13 @@ enum DemoData {
             ("Que signifie HTTP ?", "HyperText Transfer Protocol", ["Web"]),
             ("À quoi sert un cache ?", "À resservir une réponse déjà calculée sans refaire le travail.", ["Web", "Performance"]),
             ("En quelle année le mur de Berlin est-il tombé ?", "1989", ["Histoire", "Europe"]),
+            ("Qui a peint « La Nuit étoilée » ?", "Vincent van Gogh, en 1889.", []),
+            ("""
+            Une voiture roule à 90 km/h et freine d'un coup sur une route mouillée. En tenant compte du temps de réaction \
+            du conducteur, de l'état des pneus et de la pente, quelles sont les étapes du calcul de la distance totale \
+            d'arrêt, dans quel ordre faut-il les faire, quelles unités faut-il convertir avant de commencer, et comment \
+            vérifier à la fin que le résultat obtenu est réaliste ?
+            """, "Distance de réaction, puis distance de freinage, puis somme.", ["Physique"]),
         ]
         for (i, card) in cards.enumerated() {
             let id = "demo-\(i)"
@@ -62,6 +69,8 @@ enum DemoData {
                       TagStyle(name: "Géographie", icon: "globe.europe.africa", color: "green"),
                       TagStyle(name: "Web", icon: "network", color: "purple"),
                       TagStyle(name: "Histoire", color: "orange"),
+                      TagStyle(name: "Physique", icon: "emoji:🚗", color: "#3FB8C4"),
+                      TagStyle(name: "Bac", icon: "text:BAC", color: "orange"),
                       TagStyle(name: "Recettes de famille", icon: "fork.knife", color: "gray")] {
             context.insert(StoredTag(style))
         }

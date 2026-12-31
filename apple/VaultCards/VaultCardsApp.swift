@@ -92,7 +92,7 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .modifier(NoticeOverlay())
+        .overlay(alignment: .top) { NoticeBubble() }
         // Une action quittée avant son lancement ne doit pas se rejouer à la prochaine visite.
         .onChange(of: tab) { _, selected in
             if selected != .generate { generateRequest = nil }

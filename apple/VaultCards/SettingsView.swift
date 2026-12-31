@@ -33,7 +33,7 @@ struct SettingsView: View {
                         .onChange(of: keyInput) { if !keyInput.isEmpty { message = nil } }
                     HStack {
                         Button(aiKey.checking ? "Vérification…" : "Enregistrer la clé", action: save)
-                            .disabled(aiKey.checking || keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(aiKey.checking)
                         if aiKey.checking {
                             Spacer()
                             ProgressView().controlSize(.small)

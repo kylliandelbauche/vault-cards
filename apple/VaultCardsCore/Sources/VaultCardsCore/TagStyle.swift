@@ -17,9 +17,10 @@ public struct TagStyle: Equatable, Sendable {
     public static let iconMaxLength = 80
 
     public var name: String
-    /// Nom du SF Symbol, ou nil : la première lettre du tag s'affiche.
+    /// Nom du SF Symbol, ou `emoji:` / `text:` suivi de ce qui s'affiche. nil : la première lettre du tag. Une version
+    /// de l'app qui ne connaît pas ces préfixes affiche aussi la première lettre.
     public var icon: String?
-    /// Valeur du journal, gardée telle quelle : une couleur ajoutée par une version future n'est pas perdue.
+    /// Nom d'un `TagColor` ou « #RRVVBB ». Gardée telle quelle : une valeur d'une version future n'est pas perdue.
     public var color: String
     /// Tag supprimé ou renommé. Une carte qui le porte encore (autre appareil) continue de l'afficher.
     public var deletedAt: Millis?
@@ -31,7 +32,47 @@ public struct TagStyle: Equatable, Sendable {
         self.deletedAt = deletedAt
     }
 
-    public var tagColor: TagColor { TagColor(rawValue: color) ?? .automatic(for: name) }
+    public var tint: TagTint {
+        if let color = TagColor(rawValue: color) { return TagTint(color) }
+        return RGB(hex: color).map(TagTint.init(custom:)) ?? TagTint(.automatic(for: name))
+    }
+
+    public var mark: TagMark { TagMark(icon) }
+}
+
+/// Ce que montre la pastille d'un tag.
+public enum TagMark: Equatable, Sendable {
+    public static let textMaxLength = 3
+
+    case letter, symbol(String), emoji(String), text(String)
+
+    init(_ icon: String?) {
+        guard let icon, !icon.isEmpty else { self = .letter; return }
+        if icon.hasPrefix("emoji:") {
+            let value = icon.dropFirst("emoji:".count).prefix(1)
+            self = value.isEmpty ? .letter : .emoji(String(value))
+        } else if icon.hasPrefix("text:") {
+            self = TagMark.typed(String(icon.dropFirst("text:".count)))
+        } else {
+            self = .symbol(icon)
+        }
+    }
+
+    /// Texte saisi : 1 à 3 caractères, sinon la première lettre du tag.
+    public static func typed(_ value: String) -> TagMark {
+        let text = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(textMaxLength))
+        return text.isEmpty ? .letter : .text(text)
+    }
+
+    /// Valeur de `TagStyle.icon`.
+    public var icon: String? {
+        switch self {
+        case .letter: nil
+        case .symbol(let name): name
+        case .emoji(let value): "emoji:" + value
+        case .text(let value): "text:" + value
+        }
+    }
 }
 
 /// Réglage de tag lu ou écrit dans le journal d'un appareil. La clé est `Tags.key(tag.name)`.
@@ -91,18 +132,16 @@ public extension Tags {
         return tags.map { same($0, old) ? new : $0 }.filter { seen.insert(key($0)).inserted }
     }
 
-    /// Tags d'une carte après la suppression de `name`. Une carte garde toujours un tag : si c'était le seul, elle
-    /// reçoit `replacement`. nil : il faut d'abord en choisir un.
-    static func removing(_ name: String, replacement: String?, in tags: [String]) -> [String]? {
-        let rest = tags.filter { !same($0, name) }
-        if !rest.isEmpty || !tags.contains(where: { same($0, name) }) { return rest }
-        return replacement.map { [$0] }
+    /// Tags d'une carte après la suppression de `name` : les remplaçants prennent sa place, sans doublon.
+    static func removing(_ name: String, replacements: [String], in tags: [String]) -> [String] {
+        var seen = Set<String>()
+        return tags.flatMap { same($0, name) ? replacements : [$0] }.filter { seen.insert(key($0)).inserted }
     }
 
-    /// Tags choisis placés avant ceux d'une carte proposée, sans doublon, 5 au plus.
+    /// Tags choisis placés avant ceux d'une carte proposée par l'IA, sans doublon, 5 au plus. Aucun choix n'est perdu.
     static func adding(_ chosen: [String], to tags: [String]) -> [String] {
         var seen = Set<String>()
-        return Array((chosen + tags).filter { seen.insert(key($0)).inserted }.prefix(maxPerCard))
+        return Array((chosen + tags).filter { seen.insert(key($0)).inserted }.prefix(max(maxFromAI, chosen.count)))
     }
 
     /// Tags affichés dans « Cartes » : ceux des cartes vivantes, puis ceux créés d'avance, sans carte.
@@ -111,7 +150,7 @@ public extension Tags {
         let empty = styles.filter { $0.deletedAt == nil && !known.contains(key($0.name)) }
             .map { TagCount(name: $0.name, total: 0, today: 0) }
         return (counts + empty).sorted {
-            if ($0.today > 0) != ($1.today > 0) { return $0.today > 0 }
+            if $0.today != $1.today { return $0.today > $1.today }
             return $0.total != $1.total ? $0.total > $1.total : byName($0.name, $1.name)
         }
     }

@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 import VaultCardsCore
 
-/// Formulaire d'une carte. Trois champs obligatoires, chacun avec son titre, son aide et son erreur. « Enregistrer »
+/// Formulaire d'une carte. Question et réponse obligatoires, tags facultatifs ; chaque champ a son titre, son aide et son erreur. « Enregistrer »
 /// s'active quand tout est rempli ; la phrase du bas dit ce qui manque.
 struct CardEditor: View {
     let card: StoredCard?
@@ -34,7 +34,7 @@ struct CardEditor: View {
     }
 
     var body: some View {
-        let missing = CardForm.missing(front: front, back: back, tags: tags)
+        let missing = CardForm.missing(front: front, back: back)
         let error: (CardField) -> String? = { field in
             visited.contains(field) && missing.contains(field) ? CardForm.message(field) : nil
         }
@@ -54,7 +54,7 @@ struct CardEditor: View {
                         .focused($focus, equals: .back)
                         .fieldBox(focused: focus == .back, invalid: error(.back) != nil)
                 }
-                FormField(title: "Tags", hint: "1 à \(Tags.maxPerCard) tags. Le premier est le principal.", error: error(.tags)) {
+                FormField(title: "Tags", hint: "Facultatif. Le premier est le principal.") {
                     HStack(spacing: Space.m) {
                         if tags.isEmpty {
                             Text("Aucun tag").foregroundStyle(.secondary)
@@ -66,7 +66,7 @@ struct CardEditor: View {
                             .buttonStyle(.bordered)
                             .fixedSize()
                     }
-                    .fieldBox(invalid: error(.tags) != nil)
+                    .fieldBox()
                 }
                 if let failure {
                     Banner(kind: .error, text: failure)
@@ -97,7 +97,7 @@ struct CardEditor: View {
                     Button("Enregistrer", action: save).disabled(!missing.isEmpty || !changed)
                 }
             }
-            .sheet(isPresented: $pickingTags, onDismiss: { visited.insert(.tags) }) {
+            .sheet(isPresented: $pickingTags) {
                 TagPickerView(initial: tags) { tags = $0 }
             }
             .onChange(of: focus) { left, _ in

@@ -70,10 +70,15 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(read.errors, [.newerVersion(line: 1, version: 2)])
     }
 
-    func testInvalidTagsRejected() {
-        let line = "{\"v\":1,\"id\":\"c\",\"at\":\"2026-01-01T00:00:00.000Z\",\"source\":\"manual\",\"status\":\"active\","
-            + "\"front\":\"f\",\"back\":\"b\",\"tags\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]}\n"
-        XCTAssertEqual(Journal.readCards(Data(line.utf8), device: device).items, [])
+    func testAnyNumberOfTagsIsReadButABadNameIsNot() {
+        func read(_ tags: String) -> Int {
+            let line = "{\"v\":1,\"id\":\"c\",\"at\":\"2026-01-01T00:00:00.000Z\",\"source\":\"manual\",\"status\":\"active\","
+                + "\"front\":\"f\",\"back\":\"b\",\"tags\":[\(tags)]}\n"
+            return Journal.readCards(Data(line.utf8), device: device).items.count
+        }
+        XCTAssertEqual(read(""), 1)
+        XCTAssertEqual(read(#""a","b","c","d","e","f","g""#), 1)
+        XCTAssertEqual(read(#""a","""#), 0)
     }
 
     func testFileNames() {

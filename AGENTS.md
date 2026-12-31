@@ -50,7 +50,7 @@ courant. Choisir un autre délai pour les cartes déjà étudiées demande une d
   les nouvelles. Le quota de 20 nouvelles par jour local est partagé par tous les tags. Une première note libre
   n’entame pas ce quota.
 - Exclure les brouillons et les cartes supprimées des révisions et des compteurs. Supprimer en renseignant
-  `deletedAt` et garder l’historique. Une carte manuelle porte de 1 à 5 tags, le premier est le principal.
+  `deletedAt` et garder l’historique. Une carte peut n’avoir aucun tag ; le premier est le principal.
 - Garder la base SwiftData locale. Le dossier choisi ne reçoit que les fichiers du protocole de synchronisation.
   Ajouter aux journaux JSONL de son propre appareil, lire ceux des autres. Préserver la compatibilité ou
   changer la version du format. Ne jamais synchroniser la base SQLite.

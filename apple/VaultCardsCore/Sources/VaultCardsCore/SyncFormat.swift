@@ -215,7 +215,7 @@ public enum Journal {
                     read.errors.append(.unreadable(line: number, reason: "horodatage invalide"))
                     return
                 }
-                guard l.tags.count <= Tags.maxPerCard, l.tags.allSatisfy({ Tags.error($0) == nil }) else {
+                guard l.tags.allSatisfy({ Tags.error($0) == nil }) else {
                     read.errors.append(.unreadable(line: number, reason: "tags invalides"))
                     return
                 }

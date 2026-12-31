@@ -93,8 +93,9 @@ Réglage complet d'un tag au moment `at` :
 {"v":1,"name":"Vente en ligne","at":"2026-12-29T13:16:29.123Z","icon":"cart","color":"orange","deleted_at":null}
 ```
 
-- `icon` : nom de SF Symbol, ou `null` (la première lettre du tag s'affiche). `color` : `blue`, `pink`, `green`,
-  `orange`, `purple` ou `gray`. Une valeur inconnue est gardée et remplacée à l'affichage.
+- `icon` : nom de SF Symbol, `emoji:🌍`, `text:BAC` (1 à 3 caractères), ou `null` (la première lettre du tag
+  s'affiche). `color` : `blue`, `pink`, `green`, `orange`, `purple`, `gray`, ou une couleur libre `#RRVVBB`. Une valeur
+  inconnue est gardée et remplacée à l'affichage.
 - Clé : le nom du tag, sans casse. Fusion : le plus grand `(at, device)` l'emporte.
 - Ajout compatible avec la v1 : une version de l'app qui ne connaît pas ce fichier l'ignore.
 - Les cartes ne changent pas : elles gardent leurs noms de tags. Un tag jamais réglé n'a pas de ligne ; sa couleur est
@@ -152,27 +153,53 @@ révisions comptent, rien n'est perdu.
   écartée sur l'appareil.
 - Différence avec la PWA : pas de bucket ni de file d'attente, l'envoi est immédiat depuis l'appareil.
 
-## iPhone : direction « Strates » (2026-12-29)
+## iPhone : direction « Strates » (mise à jour du 2026-12-31)
 
 Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier `Mac/` ; iPhone : `iPhone/`).
 
-- **Deux onglets**, « Réviser » et « Cartes ». « Créer » ouvre une feuille. Synchro et clé IA sont dans la feuille
-  Réglages, ouverte par la roue dentée ; un point rouge y signale un problème de synchro.
-- **Style** : le fond prend la couleur du premier tag. Le contenu est posé en couches opaques, chacune glissée sous la
-  précédente. Le verre est réservé à la barre d'onglets et aux boutons flottants. Valeurs dans `Strata.swift`.
-- **Réviser** : la question, puis une couche par paragraphe de la réponse. Des lignes vides séparent les paragraphes ;
-  sans elles, chaque ligne en est un. Une liste reste avec sa phrase d'introduction. Un paragraphe n'est jamais
-  coupé. Un toucher ouvre la partie suivante. Une réponse de 24 caractères au plus s'affiche en très grand.
-- **Noter** : trois boutons toujours visibles après la première partie, ou un geste : à gauche « À revoir », à droite
-  « Très bien », vers le haut « Moyen » si la carte tient à l'écran (sinon ce geste fait défiler).
-- **Annuler la dernière note** : possible jusqu'à la note suivante ou à la sortie de l'écran. Pendant ce temps, la note
-  n'est pas écrite dans le journal, qui est en ajout seul.
-- **Réviser par tag** : un ou plusieurs tags. Une carte qui en a plusieurs n'est révisée qu'une fois.
-- **Cartes** : une bande par tag, celles à revoir d'abord. Une bande ouvre ses cartes. La recherche couvre toutes les
-  cartes, nom du document compris, et propose de réviser les résultats. La rangée des documents n'existe que sur Mac.
-- **Tags** : sujets libres. Nom, 6 couleurs, 82 icônes cherchables. Renommer, fusionner ou supprimer un tag modifie ses
-  cartes et s'annule depuis la notification. Une carte qui n'a que ce tag reçoit d'abord un tag de remplacement.
-- **À trier** : les cartes proposées par l'IA, une par une. Jeter, Modifier ou Garder, avec les mêmes gestes.
+- **Deux onglets**, « Réviser » et « Cartes ». « + », détaché de la barre, ouvre « Nouvelle carte ». Synchro et clé IA
+  sont dans la feuille Réglages, ouverte par la roue dentée ; un point rouge y signale un problème de synchro.
+- **Style** : le fond prend la couleur du tag principal, gris clair sans tag. Le contenu est posé en couches opaques,
+  chacune glissée sous la précédente. Le verre est réservé à la barre d'onglets et aux boutons flottants. Un défilement
+  s'efface du côté où il reste du contenu. Valeurs dans `Strata.swift`.
+- **Boutons** : jamais grisés. S'il manque quelque chose, le toucher affiche l'erreur dans une bulle au-dessus du
+  bouton, sans rien décaler. Une réussite s'affiche en bas, au-dessus des boutons, avec sa suite : « Annuler » ou
+  « Créer une autre ».
+
+### Réviser
+
+- La question reste en place, 8 lignes au plus, puis son texte défile. La réponse est un seul bloc : tirer vers le bas ou
+  toucher l'ouvre, glisser vers le haut la fait défiler sous la question puis la replie. Règles dans
+  `AnswerSlide.swift`.
+- Noter : trois boutons, ou un glissement à gauche « À revoir », à droite « Très bien », réponse ouverte.
+- « 3 sur 23 » compte les cartes sorties de la file. Une carte notée « À revoir » y reste et n'avance pas ce compte.
+- ↶ annule la dernière note, jusqu'à la note suivante ou à la sortie de l'écran, bilan compris. Pendant ce temps, la
+  note n'est pas écrite dans le journal, qui est en ajout seul. La carte revient réponse ouverte.
+- Toucher un tag de la carte : « Réviser ce tag » ou « Voir ses cartes ». Une carte sans tag propose d'en ajouter un.
+- « Réviser par tag » : un ou plusieurs tags, et « Sans tag ». Une carte qui en a plusieurs n'est révisée qu'une fois.
+
+### Cartes et tags
+
+- Une bande par tag, celles à revoir d'abord. « Sans tag » est en tête quand de telles cartes existent. La recherche
+  trouve les tags et les cartes.
+- Un tag ouvert range ses cartes en quatre tiroirs : Maintenant, D'ici 7 jours, Plus tard, Nouvelles. Un seul est ouvert.
+- Tag : nom de 40 caractères au plus, 6 couleurs et les couleurs libres, puis icône, emoji ou texte de 1 à 3 caractères.
+- Fusionner et supprimer demandent toujours confirmation et s'annulent. Les cartes d'un tag supprimé peuvent recevoir un
+  ou plusieurs autres tags, ou aucun.
+- Une carte peut n'avoir aucun tag ; il n'y a pas de maximum (5 pour les cartes proposées par l'IA). Le premier est le
+  principal. Plusieurs tags cochés d'un coup sur une carte sans tag se rangent de A à Z. Toucher un tag déjà ajouté le
+  rend principal.
+
+### Créer à la main
+
+- Le champ actif grandit (question 5 lignes, réponse 6 ; clavier fermé, 7 et 9), puis défile. L'autre se réduit à une ligne.
+- ✓, en haut à droite, ferme le clavier sans rien enregistrer.
+- La carte suivante garde le tag principal de la dernière carte créée.
+- Sans aucun tag dans l'app, trois idées sont proposées. Elles ne sont créées que si on les touche.
+
+### À trier
+
+Les cartes proposées par l'IA, une par une. Jeter, Modifier ou Garder, avec les mêmes gestes.
 
 ## Tags et clavier (après la v1)
 
@@ -205,7 +232,7 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
   jour non vide, avec son nombre) puis « À jour », triés comme sur l'accueil ; sous-titre « N cartes à revoir » ou
   « Tout est à jour ». Un tap lance la session du tag.
 - Modifier une carte : « Ajouter des tags » remplace la saisie par virgules. Recherche, tags de la carte (× retire),
-  liste A–Z avec le nombre de cartes ; « Créer « … » » crée et ajoute en tête ; 5 tags au plus. Rien n'est enregistré
+  liste A–Z avec le nombre de cartes ; « Créer « … » » crée et ajoute en tête ; aucun tag n'est obligatoire. Rien n'est enregistré
   avant « Enregistrer » dans le formulaire ; annuler avec des changements demande confirmation.
 
 ## Accueil : bloc du jour (parité PWA)
@@ -225,10 +252,10 @@ Les valeurs communes sont dans `Design.swift`.
 - Une seule action principale colorée par écran.
 - Champ : titre visible, cadre, puis aide ou erreur juste en dessous. Le texte grisé donne un exemple, il ne remplace
   pas le titre. Chaque champ a un libellé VoiceOver.
-- Validation : l'erreur apparaît après avoir quitté le champ. « Enregistrer » reste inactif tant qu'il manque quelque
-  chose, et une phrase dit quoi.
+- Validation : un bouton d'action n'est jamais grisé, l'erreur apparaît quand on le touche (iPhone). Sur Mac, en pause,
+  « Enregistrer » reste pour l'instant inactif tant qu'il manque quelque chose, et une phrase dit quoi.
 - Erreur d'une action : bandeau près du bouton, affiché tant qu'il est utile. Jamais dans une notification brève.
-- Réussite : notification brève en haut. Après une suppression depuis « Mes cartes », elle propose « Annuler ».
+- Réussite : notification brève, en bas sur iPhone, en haut sur Mac. Après une suppression, elle propose « Annuler ».
 - Alerte bloquante : seulement si des données peuvent être perdues.
 - Envoi à l'IA : annoncé sous le bouton « Créer les brouillons », sans alerte supplémentaire.
 - Les écrans doivent rester lisibles en mode sombre et en très grand texte.

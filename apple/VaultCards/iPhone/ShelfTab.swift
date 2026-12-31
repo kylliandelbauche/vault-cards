@@ -3,194 +3,166 @@ import SwiftData
 import SwiftUI
 import VaultCardsCore
 
-/// « Cartes » : une bande par tag, celles à revoir d'abord. La recherche porte sur toutes les cartes.
+/// « Cartes » : une bande par tag, celles à revoir d'abord. La recherche trouve les tags et les cartes.
 struct ShelfTab: View {
     let sort: () -> Void
     let review: (ReviewScope) -> Void
 
-    @Query(sort: \StoredCard.updatedAt, order: .reverse) private var cards: [StoredCard]
+    @Query private var cards: [StoredCard]
     @Query private var reviews: [StoredReview]
     @Environment(\.tagBook) private var book
+    @State private var path: [Deck] = []
+    @State private var searching = false
     @State private var query = ""
     @State private var creatingTag = false
 
-    private var live: [StoredCard] {
-        cards.filter { $0.deletedAt == nil && $0.status == CardStatus.active.rawValue }
-    }
-
     var body: some View {
-        let live = self.live
-        let drafts = cards.filter { $0.deletedAt == nil && $0.status == CardStatus.draft.rawValue }.count
-        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        NavigationStack {
-            Group {
-                if searching { results(live) } else { shelf(live) }
+        NavigationStack(path: $path) {
+            VStack(spacing: Space.s) {
+                header
+                shelf
             }
+            .overlay(alignment: .bottom) { NoticeBubble() }
             .background(Strata.shelf.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
             .navigationTitle("Cartes")
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
-                        prompt: "Question, réponse, tag ou document")
-            .toolbar {
-                if drafts > 0 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("\(drafts) à trier", action: sort)
-                            .accessibilityLabel("\(drafts) carte\(drafts > 1 ? "s" : "") à trier")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Nouveau tag", systemImage: "plus") { creatingTag = true }.labelStyle(.iconOnly)
-                }
+            .navigationDestination(for: Deck.self) { deck in
+                DeckView(deck: deck, show: { path = $0.map { [$0] } ?? [] }, review: review)
             }
-            .navigationDestination(for: Deck.self) { DeckView(deck: $0, review: review) }
             .sheet(isPresented: $creatingTag) { TagEditorSheet() }
         }
         .tint(.primary)
     }
 
-    private func shelf(_ live: [StoredCard]) -> some View {
-        let counts = tagCounts(live.map(\.card), reviews.compactMap(\.review), now: Date.now.millis)
-        let tags = Tags.shelf(counts, styles: book.styles)
-        let untagged = live.filter { $0.card.displayTags.isEmpty }.count
-        return ScrollView {
-            LazyVStack(spacing: -Strata.overlap) {
-                ForEach(Array(tags.enumerated()), id: \.element.name) { index, tag in
-                    NavigationLink(value: Deck.tag(tag.name)) {
-                        Band(style: book.style(tag.name), name: tag.name, total: tag.total, today: tag.today)
-                            .stratum(index, fill: book.style(tag.name).strata.band)
+    private var header: some View {
+        let drafts = cards.filter { $0.deletedAt == nil && $0.status == CardStatus.draft.rawValue }.count
+        return HStack(spacing: Space.s) {
+            if searching {
+                SearchBar(prompt: "Chercher un tag ou une carte", query: $query, shown: $searching)
+            } else {
+                Text("Cartes").font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Space.xs)
+                RoundButton("Chercher", "magnifyingglass") { searching = true }
+                if drafts > 0 {
+                    Button(action: sort) {
+                        Text("\(drafts) à trier").font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, Space.l).frame(minHeight: 44).floating(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .zIndex(-Double(index))
+                    .accessibilityLabel("\(cardCount(drafts)) à trier")
                 }
-                if untagged > 0 {
+                RoundButton("Nouveau tag", "plus") { creatingTag = true }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.leading, searching ? Strata.gutter : 20).padding(.trailing, Strata.gutter).padding(.top, Space.xs)
+        .column()
+    }
+
+    @ViewBuilder private var shelf: some View {
+        let live = cards.filter { $0.deletedAt == nil && $0.status == CardStatus.active.rawValue }
+        let all = live.map(\.card), history = reviews.compactMap(\.review), now = Date.now.millis
+        let tags = Tags.shelf(tagCounts(all, history, now: now), styles: book.styles).filter { Tags.matches($0.name, query) }
+        let untagged = query.isEmpty ? all.filter { $0.displayTags.isEmpty } : []
+        let found = query.isEmpty ? [] : MyCards.filter(MyCards.index(all).cards, query: query, document: nil).map(\.card.id)
+        ScrollView {
+            VStack(spacing: Space.m) {
+                if !untagged.isEmpty {
                     NavigationLink(value: Deck.untagged) {
-                        Band(style: TagStyle(name: "?", color: TagColor.gray.rawValue), name: "Sans tag", total: untagged, today: 0)
-                            .stratum(tags.count, fill: Strata(color: .gray).band)
+                        Band(style: .untagged, look: .deep, total: untagged.count,
+                             today: buildQueue(all, history, now: now).filter { $0.card.displayTags.isEmpty }.count)
+                            .stratum(0, fill: Strata.top)
                     }
                     .buttonStyle(.plain)
-                    .zIndex(-Double(tags.count))
                 }
+                LazyVStack(spacing: -Strata.overlap) {
+                    ForEach(Array(tags.enumerated()), id: \.element.name) { index, tag in
+                        let style = book.style(tag.name)
+                        NavigationLink(value: Deck.tag(tag.name)) {
+                            Band(style: style, look: .onBand, total: tag.total, today: tag.today)
+                                .stratum(index, fill: style.strata.band)
+                        }
+                        .buttonStyle(.plain)
+                        .zIndex(-Double(index))
+                    }
+                }
+                if !found.isEmpty {
+                    let byId = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                    RowGroup { CardRows(cards: found.compactMap { byId[$0] }, query: query) }
+                }
+                if tags.isEmpty && untagged.isEmpty && found.isEmpty { empty }
             }
             .padding(.horizontal, Strata.gutter).padding(.top, Space.s).padding(.bottom, Space.xxl)
             .column()
-            if tags.isEmpty && untagged == 0 {
-                ContentUnavailableView("Aucun tag", systemImage: "tag",
-                                       description: Text("Crée un tag avec +, ou ajoute une carte."))
-            }
         }
+        .scrollDismissesKeyboard(.immediately)
+        .faded()
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 
-    private func results(_ live: [StoredCard]) -> some View {
-        let index = MyCards.index(live.map(\.card))
-        let found = MyCards.filter(index.cards, query: query, document: nil).map(\.card.id)
-        let byId = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return CardList(cards: found.compactMap { byId[$0] }, empty: "Aucune carte pour cette recherche")
-            .safeAreaInset(edge: .bottom) {
-                if !found.isEmpty {
-                    InkButton(title: found.count > 1 ? "Réviser ces \(found.count) cartes" : "Réviser cette carte") {
-                        review(ReviewScope(ids: Set(found), free: true))
-                    }
-                    .padding(.horizontal, Strata.gutter).padding(.vertical, Space.s).column()
-                }
-            }
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(searching ? "Aucune carte trouvée" : "Aucune carte").font(.headline)
+            Text(searching ? "Essaie avec un seul mot." : "Crée ta première carte avec +, en bas.").font(.subheadline)
+        }
+        .padding(20)
+        .stratum(0, fill: Strata.top)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Bande d'un tag. Elle grandit avec la taille du texte.
+/// Recherche à la place de l'en-tête : le clavier s'ouvre tout de suite, ✕ la ferme.
+struct SearchBar: View {
+    let prompt: String
+    @Binding var query: String
+    @Binding var shown: Bool
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            SearchField(prompt: prompt, query: $query, focus: $typing)
+            RoundButton("Fermer la recherche", "xmark") {
+                query = ""
+                shown = false
+            }
+        }
+        .onAppear { typing = true }
+    }
+}
+
+/// Bande d'un tag : 72 points visibles, davantage si le texte est grand.
 private struct Band: View {
     let style: TagStyle
-    let name: String
+    let look: TagBadge.Look
     let total: Int
     let today: Int
 
     var body: some View {
-        HStack(spacing: Space.m) {
-            TagBadge(style: style, size: 54, onBand: true)
+        HStack(spacing: 14) {
+            TagBadge(style: style, size: 44, look: look)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                Text(total == 0 ? "Aucune carte" : "\(total) carte\(total > 1 ? "s" : "")").font(.subheadline)
+                Text(style.name).font(.headline.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                Text(total == 0 ? "Aucune carte" : cardCount(total)).font(.subheadline)
             }
             Spacer(minLength: Space.s)
             if today > 0 {
-                Text("\(today)").font(.title2.bold()).monospacedDigit()
-                    .accessibilityLabel("\(today) à revoir")
+                Text("\(today)").font(.title2.bold()).monospacedDigit().accessibilityLabel("\(today) à revoir")
             } else if total > 0 {
                 Text("À jour").font(.subheadline.weight(.semibold))
             }
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, 20).padding(.vertical, 21)
+        .padding(.leading, 20).padding(.trailing, 24).padding(.vertical, Space.s)
+        .frame(minHeight: 72)
         .accessibilityElement(children: .combine)
     }
 }
 
-enum Deck: Hashable {
-    case tag(String), untagged
-}
-
-/// Les cartes d'un tag, sur sa couleur.
-struct DeckView: View {
-    let deck: Deck
-    let review: (ReviewScope) -> Void
-
-    @Query(sort: \StoredCard.updatedAt, order: .reverse) private var cards: [StoredCard]
-    @Query private var reviews: [StoredReview]
-    @Environment(\.tagBook) private var book
-    @Environment(\.dismiss) private var dismiss
-    @State private var editing: TagStyle?
-
-    private var name: String {
-        if case .tag(let name) = deck { return name }
-        return "Sans tag"
-    }
-
-    private var style: TagStyle {
-        if case .tag(let name) = deck { return book.style(name) }
-        return TagStyle(name: "Sans tag", color: TagColor.gray.rawValue)
-    }
-
-    var body: some View {
-        let shown = cards.filter { card in
-            guard card.deletedAt == nil, card.status == CardStatus.active.rawValue else { return false }
-            if case .tag(let name) = deck { return card.card.hasTag(name) }
-            return card.card.displayTags.isEmpty
-        }
-        let due = buildQueue(shown.map(\.card), reviews.compactMap(\.review), now: Date.now.millis).count
-        CardList(cards: shown, empty: "Aucune carte dans ce tag")
-            .background(style.strata.page.ignoresSafeArea())
-            .navigationTitle(name)
-            .toolbar {
-                if case .tag = deck {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Modifier le tag", systemImage: "pencil") { editing = style }.labelStyle(.iconOnly)
-                    }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if !shown.isEmpty {
-                    InkButton(title: due == 0 ? "Tout est à jour, réviser quand même"
-                              : due > 1 ? "Réviser \(due) cartes" : "Réviser 1 carte") {
-                        if case .tag(let name) = deck {
-                            review(ReviewScope(tags: [name], free: due == 0))
-                        } else {
-                            review(ReviewScope(ids: Set(shown.map(\.id)), free: due == 0))
-                        }
-                    }
-                    .padding(.horizontal, Strata.gutter).padding(.vertical, Space.s).column()
-                }
-            }
-            // Un tag renommé, fusionné ou supprimé n'a plus d'écran : retour à la liste.
-            .sheet(item: $editing) { TagEditorSheet(editing: $0) { dismiss() } }
-    }
-}
-
-extension TagStyle: @retroactive Identifiable {
-    public var id: String { Tags.key(name) }
-}
-
-/// Liste de cartes : toucher pour modifier, glisser pour supprimer.
-struct CardList: View {
+/// Lignes de cartes : question sur 2 lignes, réponse sur 1. Toucher modifie, un appui long propose de supprimer.
+struct CardRows: View {
     let cards: [StoredCard]
-    let empty: String
+    var query = ""
 
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
@@ -198,34 +170,28 @@ struct CardList: View {
     @State private var editing: StoredCard?
 
     var body: some View {
-        List(cards) { card in
+        ForEach(cards) { card in
             Button { editing = card } label: {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(card.front).font(.headline).lineLimit(3)
-                    Text(card.back).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(highlighted(card.front, query)).font(.headline).lineLimit(2)
+                    Text(highlighted(Found.excerpt(card.back, query: query), query)).font(.subheadline)
+                        .foregroundStyle(Strata.muted).lineLimit(1)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.vertical, Space.l)
-                .background(Strata.top, in: RoundedRectangle(cornerRadius: 24))
-                .contentShape(RoundedRectangle(cornerRadius: 24))
+                .padding(.vertical, Space.m)
+                .overlay(alignment: .bottom) { if card.id != cards.last?.id { Divider() } }
+                .padding(.horizontal, 24)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
             .accessibilityHint("Modifier la carte")
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: Strata.gutter, bottom: 4, trailing: Strata.gutter))
-            .swipeActions {
+            .contextMenu {
+                Button("Modifier", systemImage: "pencil") { editing = card }
                 Button("Supprimer", systemImage: "trash", role: .destructive) {
                     CardActions.delete(card, as: "Carte supprimée", context, sync, notices)
                 }
-                .tint(.red)
             }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .overlay {
-            if cards.isEmpty { ContentUnavailableView(empty, systemImage: "rectangle.stack") }
         }
         .sheet(item: $editing) { EditCardSheet(card: $0) }
     }
