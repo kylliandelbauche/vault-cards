@@ -1,11 +1,10 @@
+#if os(macOS)
 import SwiftUI
 import VaultCardsCore
 
-/// Réglages : la clé API Anthropic de l'utilisateur. Mac : fenêtre Réglages (⌘,), comme le veulent les HIG ;
-/// iPhone : feuille Réglages de l'onglet Réviser.
+/// Réglages du Mac (⌘,) : la clé API Anthropic de l'utilisateur. L'iPhone a ses propres pages (`AIPages`).
 struct SettingsView: View {
-    @Environment(AIKeySettings.self) private var aiKey
-    var title = "Réglages"
+    @Environment(AISettings.self) private var aiKey
     @State private var keyInput = ""
     @State private var replacing = false
     @State private var confirmingDelete = false
@@ -14,7 +13,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                if let hint = aiKey.hint, !replacing {
+                if let hint = aiKey.hints[.claude], !replacing {
                     LabeledContent("Clé enregistrée", value: hint)
                     Button("Remplacer la clé") {
                         replacing = true
@@ -26,9 +25,6 @@ struct SettingsView: View {
                         .accessibilityLabel("Clé API Anthropic")
                         .textContentType(.password)
                         .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
                         .onSubmit(save)
                         .onChange(of: keyInput) { if !keyInput.isEmpty { message = nil } }
                     HStack {
@@ -64,10 +60,10 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle(title)
+        .navigationTitle("Réglages")
         .confirmationDialog("Supprimer la clé de cet appareil ?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Supprimer la clé", role: .destructive) {
-                aiKey.delete()
+                aiKey.delete(.claude)
                 message = nil
             }
         } message: {
@@ -79,12 +75,15 @@ struct SettingsView: View {
         guard !aiKey.checking else { return }
         let input = keyInput
         Task {
-            let result = await aiKey.save(input)
-            message = (result.saved, result.message)
-            if result.saved {
+            switch await aiKey.save(input, for: .claude) {
+            case .failed(let problem): message = (false, problem)
+            case .saved(let verified):
+                message = (true, verified ? "Clé vérifiée et enregistrée."
+                           : "Clé enregistrée, mais pas vérifiée : Anthropic n'a pas répondu.")
                 keyInput = ""
                 replacing = false
             }
         }
     }
 }
+#endif

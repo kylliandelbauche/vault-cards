@@ -57,9 +57,7 @@ final class TagStyleTests: XCTestCase {
     }
 
     func testChosenTagsComeFirst() {
-        XCTAssertEqual(Tags.adding(["Bio", "Cours"], to: ["cours", "A", "B", "C", "D"]), ["Bio", "Cours", "A", "B", "C"])
-        let many = (0..<7).map { "T\($0)" }
-        XCTAssertEqual(Tags.adding(many, to: ["A"]), many)
+        XCTAssertEqual(Tags.adding(["Bio", "Cours"], to: ["cours", "A", "B", "C", "D"]), ["Bio", "Cours", "A", "B", "C", "D"])
     }
 
     func testShelfPutsDueFirstAndKeepsEmptyTags() {

@@ -76,7 +76,7 @@ struct ReviewCard: View {
                     .coordinateSpace(.named("card"))
                     .simultaneousGesture(gesture(slide))
             }
-            .overlay(alignment: .bottom) { NoticeBubble() }
+            .overlay(alignment: .bottom) { BottomMessages() }
             // Au-dessus aussi : une carte notée passe derrière ces boutons.
             bar.zIndex(1)
         }

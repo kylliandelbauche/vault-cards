@@ -43,10 +43,32 @@ final class VoiceNote {
             AVNumberOfChannelsKey: 1,
         ]
         let recorder = try AVAudioRecorder(url: url, settings: settings)
+        recorder.isMeteringEnabled = true
         guard recorder.record() else { throw Failure.recordingFailed }
         self.recorder = recorder
         file = url
         recording = true
+    }
+
+    var duration: TimeInterval { recorder?.currentTime ?? 0 }
+
+    /// Force de la voix, de 0 à 1.
+    var level: Double {
+        guard let recorder else { return 0 }
+        recorder.updateMeters()
+        return max(0, min(1, (Double(recorder.averagePower(forChannel: 0)) + 50) / 50))
+    }
+
+    func cancel() {
+        if let url = stop() { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Demandée avant d'enregistrer : un refus ne fait perdre aucune parole.
+    nonisolated static func allowSpeech() async throws {
+        let status = await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+        }
+        guard status == .authorized else { throw Failure.speechDenied }
     }
 
     /// Arrête l'enregistrement et rend le fichier à transcrire.
@@ -64,10 +86,7 @@ final class VoiceNote {
     /// Transcription sur l'appareil ; le fichier audio est effacé dans tous les cas.
     nonisolated static func transcribe(_ url: URL) async throws -> String {
         defer { try? FileManager.default.removeItem(at: url) }
-        let status = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
-        }
-        guard status == .authorized else { throw Failure.speechDenied }
+        try await allowSpeech()
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "fr-FR")), recognizer.isAvailable,
               recognizer.supportsOnDeviceRecognition
         else { throw Failure.noOnDeviceRecognition }

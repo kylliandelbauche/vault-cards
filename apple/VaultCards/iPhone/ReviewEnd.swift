@@ -14,7 +14,7 @@ private struct PinnedPage<Content: View, Footer: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .faded()
-            .overlay(alignment: .bottom) { NoticeBubble() }
+            .overlay(alignment: .bottom) { BottomMessages() }
             VStack(spacing: Space.s, content: footer)
                 .padding(.horizontal, Strata.gutter).padding(.bottom, Space.s).column()
         }

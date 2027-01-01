@@ -32,7 +32,7 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - path: VaultCards
-        excludes: ["*.entitlements"]
+        excludes: ["*.entitlements", "Info.plist"]
     scheme:
       testTargets: [VaultCardsUITests]
     dependencies:
@@ -44,6 +44,8 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
+        # Seulement ce que les clés INFOPLIST_KEY_ ne savent pas écrire : les tâches qui continuent hors de l'app.
+        INFOPLIST_FILE: VaultCards/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Vault Cards
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -58,7 +60,8 @@ targets:
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
         # Boîte de réception : vocal enregistré puis transcrit sur l'appareil (sandbox macOS : entrée audio).
         ENABLE_RESOURCE_ACCESS_AUDIO_INPUT: YES
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Le micro sert à dicter un élément de la boîte de réception."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Le micro sert à dicter un texte pour en faire des cartes."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Pour photographier tes cours et en faire des cartes."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Le vocal est transcrit en texte sur cet appareil avant l'envoi à l'IA."
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": VaultCards/VaultCards-macOS.entitlements
   VaultCardsUITests:

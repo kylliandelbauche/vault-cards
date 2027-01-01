@@ -199,25 +199,111 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertFalse(band("Sans tag").exists)
     }
 
-    func testSortingKeepsAndDiscards() {
+    func testSortingKeepsDiscardsAndTakesBack() {
         launch("-demo")
         app.tabBars.buttons["Cartes"].tap()
         tap("2 cartes à trier")
-        see("2 cartes proposées")
+        see("2 cartes")
         tap("Garder")
-        see("1 carte proposée")
+        see("1 carte")
         tap("Jeter")
+        see("C'est trié")
+        tap("Annuler le dernier geste")
+        see("Où a lieu la photosynthèse ?")
+        tap("Jeter")
+        see("C'est trié")
+        tap("Fermer")
         XCTAssertTrue(band("Biologie").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["1 carte à trier"].exists)
     }
 
-    func testWithoutKeyNothingIsSent() throws {
-        launch("-demo-empty")
+    func testWithoutKeyNothingIsSent() {
+        launch("-demo", "-demo-text=200")
         app.tabBars.buttons["Créer"].tap()
         tap("Avec l'IA")
-        try XCTSkipIf(app.buttons["Créer les cartes"].waitForExistence(timeout: 2), "Utiliser un simulateur sans clé Anthropic.")
-        tap("Ouvrir Réglages")
-        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
+        tap("Choisir une IA")
+        see("Qui crée les cartes ?")
+    }
+
+    /// Envoie le contenu de la démo, avec l'accord demandé la première fois.
+    private func send(_ options: String...) {
+        continueAfterFailure = false
+        app.launchArguments = ["-demo", "-demo-key", "-demo-notify=yes"] + options
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Créer"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Créer"].tap()
+        tap("Avec l'IA")
+        tap("Créer les cartes")
+        see("Anthropic recevra tes textes, tes photos et tes tags")
+        tap("Envoyer")
+        see("Création de tes cartes…")
+    }
+
+    func testCreationOpensTheSorting() {
+        send("-demo-text=200")
+        XCTAssertTrue(app.buttons["Tout garder"].waitForExistence(timeout: 10))
+        see("10 cartes")
+    }
+
+    func testReviewingMeanwhileThenSorting() {
+        send("-demo-text=200", "-demo-wait=14")
+        tap("Réviser en attendant")
+        tap("Création…")
+        see("Création de tes cartes…")
+        tap("Réviser en attendant")
+        let ready = app.buttons["8 cartes prêtes. Touche pour les trier."]
+        XCTAssertTrue(ready.waitForExistence(timeout: 20))
+        see("Quelle est la capitale")
+        XCTAssertFalse(good.exists)
+        ready.tap()
+        XCTAssertTrue(app.buttons["Tout garder"].waitForExistence(timeout: 5))
+    }
+
+    func testAMessageSwipedAwayRatesNothing() {
+        send("-demo-text=200", "-demo-wait=3", "-demo-ai=529")
+        tap("Réviser en attendant")
+        tap("Voir la réponse")
+        let failed = app.buttons["Tes cartes n'ont pas été créées. Touche pour voir pourquoi."]
+        XCTAssertTrue(failed.waitForExistence(timeout: 10))
+        failed.swipeLeft()
+        XCTAssertTrue(failed.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(good.exists)
+        see("Carte 1 sur 10")
+    }
+
+    func testAnUnreadablePhotoIsShown() {
+        send("-demo-photos=4", "-demo-ai=unreadable")
+        see("1 photo illisible")
+        XCTAssertEqual(app.buttons["Photo 2 sur 4"].value as? String, "Illisible")
+        tap("Voir les cartes")
+        XCTAssertTrue(app.buttons["Tout garder"].waitForExistence(timeout: 5))
+    }
+
+    func testCancellingKeepsTheContent() {
+        send("-demo-files=3", "-demo-wait=20")
+        tap("Annuler")
+        XCTAssertTrue(app.buttons["Retirer chapitre-1.md"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Réessayer"].exists)
+    }
+
+    func testAClosedAppOffersToResume() {
+        send("-demo-text=200", "-demo-wait=30")
+        app.terminate()
+        app.launchArguments = ["-demo", "-demo-key", "-demo-keep"]
+        app.launch()
+        see("L'app a été fermée. Ton texte est gardé.")
+        tap("Reprendre")
+        XCTAssertTrue(app.buttons["Tout garder"].waitForExistence(timeout: 10))
+    }
+
+    func testTheNotificationOpensTheSorting() throws {
+        send("-demo-text=200", "-demo-wait=6")
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banner = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Tes 8 cartes sont prêtes'")).firstMatch
+        try XCTSkipUnless(banner.waitForExistence(timeout: 15), "Autoriser les notifications dans le simulateur.")
+        banner.tap()
+        XCTAssertTrue(app.buttons["Tout garder"].waitForExistence(timeout: 10))
     }
 
     func testNewCardShowsOnlyChosenTags() {
@@ -367,12 +453,16 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertLessThanOrEqual(bubble("Écris la question.").frame.maxY, app.staticTexts["Tag"].frame.minY)
         tap("Fermer le clavier")
         tap("Avec l'IA")
-        // Clavier ouvert, la bulle couvrirait « Fichier » : il se ferme.
-        app.textFields["Texte à envoyer à l’IA"].tap()
         tap("Créer les cartes")
-        XCTAssertFalse(bubble("Ajoute un texte.").frame.intersects(app.buttons["Fichier"].frame))
-        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Anthropic recevra'")).firstMatch
-        XCTAssertLessThanOrEqual(bubble("Ajoute un texte.").frame.maxY, notice.frame.minY)
+        let ai = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Claude, en ligne'")).firstMatch
+        XCTAssertLessThanOrEqual(bubble("Écris d'abord un texte.").frame.maxY, ai.frame.minY)
+        XCTAssertFalse(bubble("Écris d'abord un texte.").frame.intersects(app.buttons["Ajouter un tag"].frame))
+        // Clavier ouvert, le champ passe en haut et la bulle reste au-dessus des tags.
+        field("Texte pour l'IA").tap()
+        tap("Créer les cartes")
+        XCTAssertLessThanOrEqual(bubble("Écris d'abord un texte.").frame.maxY, app.buttons["Ajouter un tag"].frame.minY)
+        field("Texte pour l'IA").typeText("Les taux")
+        XCTAssertTrue(app.staticTexts["Écris d'abord un texte."].waitForNonExistence(timeout: 5))
     }
 
     func testChosenTagsStayAboveAListThatDoesNotMove() {

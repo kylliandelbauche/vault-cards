@@ -138,10 +138,10 @@ public extension Tags {
         return tags.flatMap { same($0, name) ? replacements : [$0] }.filter { seen.insert(key($0)).inserted }
     }
 
-    /// Tags choisis placés avant ceux d'une carte proposée par l'IA, sans doublon, 5 au plus. Aucun choix n'est perdu.
+    /// Tags choisis placés avant ceux d'une carte proposée par l'IA, sans doublon.
     static func adding(_ chosen: [String], to tags: [String]) -> [String] {
         var seen = Set<String>()
-        return Array((chosen + tags).filter { seen.insert(key($0)).inserted }.prefix(max(maxFromAI, chosen.count)))
+        return (chosen + tags).filter { seen.insert(key($0)).inserted }
     }
 
     /// Tags affichés dans « Cartes » : ceux des cartes vivantes, puis ceux créés d'avance, sans carte.

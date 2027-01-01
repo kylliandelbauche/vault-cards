@@ -3,81 +3,95 @@ import SwiftData
 import SwiftUI
 import VaultCardsCore
 
-/// « À trier » : les cartes proposées par l'IA, une par une. À gauche jeter, à droite garder.
+/// « À trier » : les cartes proposées par l'IA, une par une. À gauche jeter, à droite garder. Le dernier geste s'annule : il
+/// n'est enregistré qu'au geste suivant ou en quittant, car une carte synchronisée comme gardée ne redevient jamais un brouillon.
 struct SortView: View {
+    /// « Réviser », à la fin.
+    let review: () -> Void
+
     @Query private var cards: [StoredCard]
 
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
-    @Environment(Notices.self) private var notices
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tagBook) private var book
+    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var last: Step?
+    @State private var kept = 0
+    @State private var thrown = 0
     @State private var editing: StoredCard?
-    @State private var confirmingAll = false
     @State private var drag: CGFloat = 0
     @State private var horizontal: Bool?
     @State private var leaving = false
+    /// Couleur gardée sur l'écran de fin.
+    @State private var lastTags: [String] = []
+
+    private struct Step {
+        let cards: [StoredCard]
+        let keep: Bool
+        let ids: Set<String>
+    }
 
     private var drafts: [StoredCard] {
-        cards.filter { $0.deletedAt == nil && $0.status == CardStatus.draft.rawValue }
+        cards.filter { $0.deletedAt == nil && $0.status == CardStatus.draft.rawValue && last?.ids.contains($0.id) != true }
             .sorted { ($0.createdAt ?? .distantPast, $0.id) < ($1.createdAt ?? .distantPast, $1.id) }
     }
 
     var body: some View {
         let drafts = self.drafts
-        let strata = book.strata(drafts.first?.card.displayTags ?? [])
+        let strata = book.strata(drafts.first?.card.displayTags ?? lastTags)
         VStack(spacing: Space.m) {
-            HStack(spacing: Space.s) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("À trier").font(.title.bold()).accessibilityAddTraits(.isHeader)
-                    Text(drafts.count > 1 ? "\(drafts.count) cartes proposées par l'IA" : "1 carte proposée par l'IA")
-                        .font(.subheadline).contentTransition(.numericText())
-                }
-                Spacer()
-                if drafts.count > 1 {
-                    Button { confirmingAll = true } label: {
-                        Text("Tout garder").font(.subheadline.weight(.semibold)).padding(.horizontal, Space.l)
-                            .frame(minHeight: 44).floating(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                RoundButton("Fermer", "xmark") { dismiss() }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(.horizontal, 20).padding(.top, Space.s).column()
-            if let draft = drafts.first { proposal(draft, strata) } else { Spacer() }
+            header(drafts)
+            if let draft = drafts.first { proposal(draft, strata) } else { end(strata) }
         }
         .background(strata.page.ignoresSafeArea())
         .animation(.smooth, value: strata)
-        .onChange(of: drafts.isEmpty) { _, empty in if empty { dismiss() } }
+        .onChange(of: drafts.first?.card.displayTags, initial: true) { _, tags in if let tags { lastTags = tags } }
+        .onChange(of: phase) { _, now in if now == .background { commit() } }
+        .onDisappear(perform: commit)
         .sheet(item: $editing) { EditCardSheet(card: $0) }
-        .alert("Garder les \(drafts.count) cartes ?", isPresented: $confirmingAll) {
-            Button("Annuler", role: .cancel) {}
-            Button("Tout garder") {
-                CardActions.accept(drafts, context, sync)
-                notices.show("\(cardCount(drafts.count)) ajoutées")
+    }
+
+    private func header(_ drafts: [StoredCard]) -> some View {
+        HStack(spacing: Space.s) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("À trier").font(.title.bold()).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+                Text(drafts.isEmpty ? "Terminé" : cardCount(drafts.count)).font(.subheadline).contentTransition(.numericText())
             }
-        } message: {
-            Text("Elles entrent dans tes révisions sans être relues.")
+            Spacer(minLength: Space.xs)
+            if last != nil {
+                RoundButton("Annuler le dernier geste", "arrow.uturn.backward", action: takeBack).transition(.scale.combined(with: .opacity))
+            }
+            if !drafts.isEmpty {
+                Button { decide(drafts, keep: true) } label: {
+                    Text("Tout garder").font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, Space.l)
+                        .frame(minHeight: 44).floating(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            RoundButton("Fermer", "xmark") { dismiss() }
         }
+        .disabled(leaving)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.leading, 20).padding(.trailing, Strata.gutter).padding(.top, Space.s).column()
     }
 
     private func proposal(_ draft: StoredCard, _ strata: Strata) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 StrataStack {
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        Text(draft.card.displayTitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(draft.card.displayTitle).font(.subheadline).foregroundStyle(Strata.muted).lineLimit(1)
                         Text(draft.front).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(24)
+                    .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 22)
                     .stratum(0, fill: Strata.top)
                     Text(AnswerText.display(draft.back)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 24).padding(.vertical, 18)
                         .stratum(1, fill: strata.layer(0))
                 }
-                TagBlock(tags: Binding(get: { draft.card.displayTags }, set: { CardActions.set($0, on: [draft], context, sync) }))
+                TagBlock(title: "", tags: Binding(get: { draft.card.displayTags }, set: { CardActions.set($0, on: [draft], context, sync) }))
             }
             .padding(.horizontal, Strata.gutter).padding(.bottom, Space.xl).column()
             .offset(x: drag)
@@ -89,8 +103,8 @@ struct SortView: View {
                     if horizontal == true { drag = value.translation.width }
                 }
                 .onEnded { _ in
-                    if drag > 100 { decide(draft, keep: true) }
-                    else if drag < -100 { decide(draft, keep: false) }
+                    if drag > 100 { leave(draft, keep: true) }
+                    else if drag < -100 { leave(draft, keep: false) }
                     else { withAnimation(.bouncy) { drag = 0 } }
                     horizontal = nil
                 })
@@ -99,12 +113,11 @@ struct SortView: View {
         .scrollDisabled(horizontal == true)
         .scrollBounceBehavior(.basedOnSize)
         .scrollClipDisabled(drag != 0)
-        .overlay(alignment: .bottom) { NoticeBubble() }
         .safeAreaInset(edge: .bottom) {
-            HStack(spacing: Space.s) {
-                action("Jeter", "trash", active: drag < -100) { decide(draft, keep: false) }
+            HStack(spacing: 9) {
+                action("Jeter", "trash", active: drag < -100) { leave(draft, keep: false) }
                 action("Modifier", "pencil", active: false) { editing = draft }
-                action("Garder", "checkmark", active: drag > 100) { decide(draft, keep: true) }
+                action("Garder", "checkmark", active: drag > 100) { leave(draft, keep: true) }
             }
             .disabled(leaving)
             .padding(.horizontal, Strata.gutter).padding(.vertical, Space.s).column()
@@ -112,20 +125,61 @@ struct SortView: View {
         }
     }
 
+    private func end(_ strata: Strata) -> some View {
+        VStack(spacing: Space.m) {
+            ScrollView {
+                StrataStack {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Image(systemName: "checkmark").font(.headline).foregroundStyle(.white).frame(width: 42, height: 42)
+                            .background(strata.badge, in: RoundedRectangle(cornerRadius: 15)).accessibilityHidden(true)
+                            .padding(.bottom, Space.m)
+                        Text("C'est trié").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                        if kept > 0 { Text(kept > 1 ? "Tes cartes sont prêtes à réviser." : "Ta carte est prête à réviser.").font(.subheadline) }
+                    }
+                    .padding(24)
+                    .stratum(0, fill: Strata.top)
+                    total("Gardées", kept, 1, strata)
+                    total("Jetées", thrown, 2, strata)
+                }
+                .padding(.horizontal, Strata.gutter).padding(.bottom, Space.xl).column()
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            InkButton(title: "Réviser") {
+                commit()
+                dismiss()
+                review()
+            }
+            .padding(.horizontal, Strata.gutter).padding(.bottom, Space.s).column()
+        }
+    }
+
+    private func total(_ title: String, _ count: Int, _ depth: Int, _ strata: Strata) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text("\(count)").monospacedDigit()
+        }
+        .font(.headline)
+        .padding(.horizontal, 24).padding(.vertical, 14)
+        .stratum(depth, fill: strata.layer(0))
+        .accessibilityElement(children: .combine)
+    }
+
     private func action(_ title: String, _ icon: String, active: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.headline)
+                Image(systemName: icon).font(.headline).accessibilityHidden(true)
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(active ? Strata.onInk : Color.primary)
             .frame(maxWidth: .infinity, minHeight: 62)
-            .floating(RoundedRectangle(cornerRadius: 24), active: active)
+            .raised(RoundedRectangle(cornerRadius: 24), fill: active ? Strata.ink : Strata.top)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
-    private func decide(_ draft: StoredCard, keep: Bool) {
+    /// La carte part du côté de la décision.
+    private func leave(_ draft: StoredCard, keep: Bool) {
         guard !leaving else { return }
         leaving = true
         withAnimation(reduceMotion ? .default : .easeIn(duration: 0.18)) {
@@ -133,12 +187,31 @@ struct SortView: View {
         } completion: {
             drag = 0
             leaving = false
-            if keep {
-                CardActions.accept([draft], context, sync)
-            } else {
-                CardActions.delete(draft, as: "Carte jetée", context, sync, notices)
-            }
+            decide([draft], keep: keep)
         }
+    }
+
+    private func decide(_ cards: [StoredCard], keep: Bool) {
+        commit()
+        withAnimation(.smooth) {
+            last = Step(cards: cards, keep: keep, ids: Set(cards.map(\.id)))
+            if keep { kept += cards.count } else { thrown += cards.count }
+        }
+    }
+
+    private func takeBack() {
+        guard let step = last else { return }
+        withAnimation(.smooth) {
+            last = nil
+            if step.keep { kept -= step.cards.count } else { thrown -= step.cards.count }
+        }
+    }
+
+    /// Enregistre le dernier geste : il ne s'annule plus.
+    private func commit() {
+        guard let step = last else { return }
+        last = nil
+        if step.keep { CardActions.accept(step.cards, context, sync) } else { CardActions.discard(step.cards, context, sync) }
     }
 }
 #endif

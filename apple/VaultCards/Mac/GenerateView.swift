@@ -13,7 +13,7 @@ struct GenerateView: View {
     @Query(sort: \StoredCard.updatedAt, order: .reverse) private var cards: [StoredCard]
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
-    @Environment(AIKeySettings.self) private var aiKey
+    @Environment(AISettings.self) private var aiKey
     /// Raccourci de l'accueil, consommé une seule fois à l'arrivée dans l'onglet.
     @Binding var request: NewCardSource?
     @Binding var page: Page
@@ -45,7 +45,7 @@ struct GenerateView: View {
                 if let message = gen.message { Banner(kind: message.kind, text: message.text) }
                 if shown == .drafts {
                     DraftsList(drafts: drafts)
-                } else if aiKey.hasKey {
+                } else if aiKey.hints[.claude] != nil {
                     composer
                 } else {
                     keyNeeded
@@ -208,7 +208,7 @@ struct GenerateView: View {
     /// Sans clé, seule l'invitation à ouvrir Réglages s'affiche. Aucun accès aux fichiers, photos ou micro.
     private func start(_ wanted: NewCardSource) {
         page = .create
-        guard aiKey.hasKey, !gen.busy else { return }
+        guard aiKey.hints[.claude] != nil, !gen.busy else { return }
         gen.message = nil
         switch wanted {
         case .manual: break // L'éditeur s'ouvre directement sur l'accueil.

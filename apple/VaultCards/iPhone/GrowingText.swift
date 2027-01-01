@@ -11,9 +11,11 @@ struct GrowingText: View {
     @Binding var active: Bool
     let style: UIFont.TextStyle
     var weight = UIFont.Weight.regular
-    let lines: Int
+    var lines = 1
+    /// Prend toute la place donnée, à la place de `lines`.
+    var fills = false
     /// L'autre champ est actif : une ligne, coupée par « … ».
-    let reduced: Bool
+    var reduced = false
     let tint: Color
 
     @State private var before = false
@@ -26,7 +28,7 @@ struct GrowingText: View {
     }
 
     var body: some View {
-        TextArea(label: label, text: $text, active: $active, font: font, lines: reduced ? 1 : lines, yields: reduced, tint: UIColor(tint)) {
+        TextArea(label: label, text: $text, active: $active, font: font, lines: reduced ? 1 : lines, fills: fills, yields: reduced, tint: UIColor(tint)) {
             if before != $0 { before = $0 }
             if after != $1 { after = $1 }
         }
@@ -51,6 +53,7 @@ private struct TextArea: UIViewRepresentable {
     @Binding var active: Bool
     let font: UIFont
     let lines: Int
+    let fills: Bool
     /// Un autre champ prend le clavier : le lui laisser, sans le fermer puis le rouvrir.
     let yields: Bool
     let tint: UIColor
@@ -88,6 +91,7 @@ private struct TextArea: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Area, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        if fills, let height = proposal.height, height.isFinite { return CGSize(width: width, height: height) }
         let full = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         return CGSize(width: width, height: min(full, (font.lineHeight * CGFloat(lines)).rounded(.up)))
     }

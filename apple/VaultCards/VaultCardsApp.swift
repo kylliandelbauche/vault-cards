@@ -23,12 +23,16 @@ struct VaultCardsApp: App {
         }
     }()
     #if DEBUG
-    @State private var sync = SyncService(defaults: DemoData.isActive ? DemoData.defaults() : .standard)
+    @State private var sync = SyncService(defaults: DemoData.isActive ? DemoData.defaults : .standard)
+    @State private var aiKey = AISettings(defaults: DemoData.isActive ? DemoData.defaults : .standard)
     #else
     @State private var sync = SyncService()
+    @State private var aiKey = AISettings()
     #endif
-    @State private var aiKey = AIKeySettings()
     @State private var notices = Notices()
+    #if os(iOS)
+    @State private var creator = CardCreator()
+    #endif
 
     var body: some Scene {
         WindowGroup {
@@ -45,6 +49,9 @@ struct VaultCardsApp: App {
         .environment(sync)
         .environment(aiKey)
         .environment(notices)
+        #if os(iOS)
+        .environment(creator)
+        #endif
         #if os(macOS)
         // Mac : réglages dans leur propre fenêtre, menu Vault Cards › Réglages… (⌘,).
         Settings {

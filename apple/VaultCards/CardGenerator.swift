@@ -1,18 +1,18 @@
+#if os(macOS)
 import Observation
 import PhotosUI
 import SwiftData
 import SwiftUI
 import VaultCardsCore
 
-/// Création de cartes avec l'IA : source choisie, dictée, envoi et brouillons. Commun au Mac et à l'iPhone, qui n'ont
-/// que l'affichage en propre.
+/// Création de cartes avec l'IA sur Mac : source choisie, dictée, envoi et brouillons. Sur iPhone : `CardCreator`.
 @MainActor @Observable
 final class CardGenerator {
     enum Source: Hashable { case text, photo, file }
 
     var source = Source.text
     var text = ""
-    var photo: Data? { didSet { preview = photo.flatMap(DocumentReader.thumbnail) } }
+    var photo: Data? { didSet { preview = photo.flatMap { DocumentReader.thumbnail($0) } } }
     private(set) var preview: CGImage?
     var note: URL?
     private(set) var loadingPhoto = false
@@ -106,7 +106,7 @@ final class CardGenerator {
             return await generateInbox(.text(text), job)
         case .photo:
             guard let photo else { return nil }
-            return await generateInbox(.image(photo, mediaType: "image/jpeg"), job)
+            return await generateInbox(.photos([photo]), job)
         }
     }
 
@@ -116,7 +116,7 @@ final class CardGenerator {
         return await run(job, existingQuestions: asked) {
             let note = try await Task.detached { try DocumentReader.note(url) }.value
             let title = SourceTitle.extract(markdown: note, fileName: fileName)
-            return (.note(text: note, title: title), { proposals, now, _ in
+            return (.files([.init(name: fileName, text: note)]), { proposals, now, _ in
                 (CardGeneration.drafts(proposals, sourcePath: fileName, sourceTitle: title, now: now,
                                        newID: { UUID().uuidString.lowercased() }), title)
             })
@@ -140,7 +140,7 @@ final class CardGenerator {
     /// Envoie un document à l'IA et range les propositions en brouillons. Rend nil si la réponse n'est pas arrivée.
     private func run(_ job: Job, existingQuestions: [String], dropping: [String] = [],
                      prepare: () async throws -> (CardGeneration.Input, MakeDrafts)) async -> Int? {
-        guard let key = APIKeyStore.read() else {
+        guard let key = APIKeyStore.read(.claude) else {
             message = (.error, "Clé IA introuvable. Ajoute-la à nouveau dans Réglages.")
             return nil
         }
@@ -149,29 +149,26 @@ final class CardGenerator {
         defer { working = false }
         do {
             let (input, makeDrafts) = try await prepare()
-            let body = try CardGeneration.requestBody(input, existingTags: job.existingTags, existingQuestions: existingQuestions)
-            let (data, response) = try await URLSession.shared.data(for: CardGeneration.request(apiKey: key, body: body))
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let generated = try CardGeneration.parseGenerated(status: status, body: data)
-            let proposals = CardGeneration.clean(generated.cards, existingQuestions: existingQuestions + dropping)
+            let generated = try await CardGeneration.generate(
+                input, service: .claude, model: AIService.claude.recommendedModel, apiKey: key, existingTags: job.existingTags,
+                asked: existingQuestions, known: dropping, send: AINetwork.send)
+            guard !generated.cards.isEmpty else { throw AIFailure.unreadablePhoto }
             let now = Date.now
-            let (drafts, title) = makeDrafts(proposals, now.millis, generated.title)
+            let (drafts, title) = makeDrafts(generated.cards, now.millis, generated.title)
             for var card in drafts {
                 card.tags = Tags.adding(job.tags, to: card.tags)
                 job.context.insert(StoredCard(card, updatedAt: now))
             }
             try job.context.save()
             job.sync.soon(job.context)
-            if proposals.isEmpty {
-                message = (.info, "Rien à retenir dans « \(title) » selon l'IA.")
-            } else {
-                message = (.success, "\(proposals.count) brouillon\(proposals.count > 1 ? "s" : "") depuis « \(title) ».")
-            }
-            return proposals.count
-        } catch is URLError {
-            message = (.error, "Pas de connexion avec l'IA. Réessaie plus tard.")
+            let count = drafts.count
+            message = (.success, "\(count) brouillon\(count > 1 ? "s" : "") depuis « \(title) ».")
+            return count
+        } catch AIFailure.noNewCard {
+            message = (.info, AIFailure.noNewCard.localizedDescription)
+        } catch is CancellationError {
         } catch {
-            fail(error, "Génération impossible.")
+            fail(error, AIFailure.impossible.localizedDescription)
         }
         return nil
     }
@@ -218,3 +215,4 @@ final class CardGenerator {
         photo = jpeg
     }
 }
+#endif

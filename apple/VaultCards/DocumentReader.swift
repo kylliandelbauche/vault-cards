@@ -38,12 +38,12 @@ enum DocumentReader {
     }
 
     /// Vignette d'aperçu, sans garder l'image entière décodée.
-    static func thumbnail(_ data: Data) -> CGImage? {
+    static func thumbnail(_ data: Data, size: Int = 640) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 640,
+            kCGImageSourceThumbnailMaxPixelSize: size,
         ] as CFDictionary)
     }
 }
