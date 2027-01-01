@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pourquoi l'IA n'a pas créé de cartes. Les mêmes messages pour tous les services, jamais le texte brut reçu.
-public enum AIFailure: LocalizedError, Equatable, CaseIterable, Sendable {
+public enum AIFailure: String, LocalizedError, Equatable, CaseIterable, Sendable {
     /// Le document choisi est vide : rien n'est envoyé.
     case emptyDocument
     case offline
@@ -17,21 +17,62 @@ public enum AIFailure: LocalizedError, Equatable, CaseIterable, Sendable {
     case refused
     case impossible
 
-    public var errorDescription: String? {
-        switch self {
-        case .emptyDocument: "Ce document est vide."
-        case .offline: "Pas de connexion. Vérifie ta connexion, puis réessaie."
-        case .badKey: "Ta clé est refusée. Vérifie-la dans Réglages."
-        case .noCredit: "Ton crédit est épuisé ou ton plafond est atteint. Vérifie ton compte chez ce service."
-        case .busy: "Le service est occupé. Réessaie dans quelques minutes."
-        case .modelUnavailable: "Ce modèle n'est pas disponible avec ta clé. Choisis-en un autre."
-        case .tooLong: "Le contenu est trop long. Envoie-le en plusieurs fois."
-        case .unreadablePhoto: "Photo illisible. Reprends-la de plus près, avec plus de lumière."
-        case .noNewCard: "Aucune nouvelle carte à créer avec ce contenu."
-        case .refused: "L'IA a refusé cette demande. Essaie avec un autre contenu."
-        case .impossible: "La création n'a pas marché. Réessaie."
+    /// Ce que propose un bouton de la carte d'erreur.
+    public enum Fix: Equatable, Sendable {
+        case changeAI, retry, editKey, later, changeModel, edit, seeCards, changePhoto
+
+        public var title: String {
+            switch self {
+            case .changeAI: "Changer d'IA"
+            case .retry: "Réessayer"
+            case .editKey: "Modifier la clé"
+            case .later: "Plus tard"
+            case .changeModel: "Changer de modèle"
+            case .edit: "Modifier"
+            case .seeCards: "Voir les cartes"
+            case .changePhoto: "Changer la photo"
+            }
         }
     }
+
+    /// Carte d'erreur : le bouton de droite règle le problème.
+    public struct Message: Equatable, Sendable {
+        public let title: String
+        public let detail: String
+        public let left: Fix
+        public let right: Fix
+    }
+
+    public var message: Message {
+        switch self {
+        case .emptyDocument: Message(title: "Ce document est vide", detail: "Choisis-en un autre.", left: .changeAI, right: .edit)
+        case .offline: Message(title: "Pas de connexion", detail: "Vérifie ton réseau.", left: .changeAI, right: .retry)
+        case .badKey: Message(title: "Clé refusée", detail: "Elle est fausse ou n'est plus active.", left: .changeAI, right: .editKey)
+        case .noCredit:
+            Message(title: "Crédit ou plafond atteint", detail: "Réessayer ne servirait à rien.", left: .later, right: .changeAI)
+        case .busy: Message(title: "Service occupé", detail: "Attends un peu avant de réessayer.", left: .changeAI, right: .retry)
+        case .modelUnavailable: Message(title: "Modèle indisponible", detail: "Choisis-en un autre.", left: .later, right: .changeModel)
+        case .tooLong:
+            Message(title: "Contenu trop long", detail: "Raccourcis-le, ou fais-le en deux fois.", left: .changeAI, right: .edit)
+        case .unreadablePhoto: Message(title: "Photo illisible", detail: "Ton contenu est gardé.", left: .changeAI, right: .changePhoto)
+        case .noNewCard:
+            Message(title: "Aucune nouvelle carte à créer", detail: "Ajoute du contenu à retenir.", left: .changeAI, right: .edit)
+        case .refused:
+            Message(title: "Demande refusée par l'IA", detail: "Elle n'a pas voulu traiter ce contenu.", left: .changeAI, right: .edit)
+        case .impossible: Message(title: "Création impossible", detail: "Ton contenu est gardé.", left: .changeAI, right: .retry)
+        }
+    }
+
+    /// Des photos sont illisibles, les autres ont donné des cartes.
+    public static func unreadable(_ count: Int, of total: Int) -> Message {
+        let others = total - count
+        guard others > 0 else { return AIFailure.unreadablePhoto.message }
+        return Message(title: count > 1 ? "\(count) photos illisibles" : "1 photo illisible",
+                       detail: others > 1 ? "Les \(others) autres ont donné des cartes." : "L'autre a donné des cartes.",
+                       left: .seeCards, right: .changePhoto)
+    }
+
+    public var errorDescription: String? { "\(message.title). \(message.detail)" }
 
     /// Erreur du réseau, avant toute réponse du service.
     init(_ error: URLError) {
