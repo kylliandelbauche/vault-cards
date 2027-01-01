@@ -86,6 +86,8 @@ private struct Launching: ViewModifier {
             .opacity(role == .next && (way < 0.02 || reduceMotion) || role == .gone && reduceMotion ? 0 : 1)
             .animation(nil, value: role)
             .allowsHitTesting(role == .front)
+            // Sans conteneur, l'ordre de lecture change quand la carte passe devant.
+            .accessibilityElement(children: .contain)
             .accessibilityHidden(role != .front)
     }
 }

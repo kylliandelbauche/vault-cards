@@ -138,15 +138,20 @@ struct ReviewCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: Space.s) {
                 tagLine
-                Menu {
-                    Button("Modifier", systemImage: "pencil", action: edit)
-                    Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
-                } label: {
-                    Image(systemName: "ellipsis").font(.headline).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                        .opacity(appeared ? 1 : 0)
+                // Dans son propre conteneur, comme les tags : sinon VoiceOver lui donne toute la carte pour zone
+                // quand la carte du dessous passe devant.
+                ScrollView(.horizontal) {
+                    Menu {
+                        Button("Modifier", systemImage: "pencil", action: edit)
+                        Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
+                    } label: {
+                        Image(systemName: "ellipsis").font(.headline).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                            .opacity(appeared ? 1 : 0)
+                    }
+                    .accessibilityLabel("Actions de la carte")
                 }
-                .accessibilityLabel("Actions de la carte")
+                .scrollDisabled(true).scrollIndicators(.hidden).frame(width: 44, height: 44)
             }
             .padding(.leading, 18).padding(.trailing, Space.s)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("card")).maxY } action: { tagLineHeight = $0 }

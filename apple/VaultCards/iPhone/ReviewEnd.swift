@@ -100,6 +100,8 @@ struct ReviewEnd: View {
 
         func body(content: Content) -> some View {
             content
+                // La coche a son propre ressort : sans groupe, elle ferait le trajet à part.
+                .geometryGroup()
                 .offset(y: tucked(1)).animation(Self.spring(1), value: here)
                 .offset(y: tucked(2)).animation(Self.spring(2), value: here)
                 .offset(y: tucked(3)).animation(Self.spring(3), value: here)
