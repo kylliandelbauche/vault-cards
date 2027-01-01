@@ -176,9 +176,11 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 - La question reste en place, 8 lignes au plus, puis son texte défile. La réponse est un seul bloc : tirer vers le bas ou
   toucher l'ouvre, glisser vers le haut la fait défiler sous la question puis la replie. Règles dans
   `AnswerSlide.swift`.
-- Noter : trois boutons, ou un glissement à gauche « À revoir », à droite « Très bien », réponse ouverte.
-  La carte part dans ce sens ; le bouton « Moyen » la fait partir vers le haut. Elle passe
-  derrière les boutons. La suivante apparaît d'un seul bloc.
+- Noter : trois boutons, ou lancer la carte à gauche « À revoir », à droite « Très bien », réponse ouverte. Distance et élan
+  comptent ensemble (`CardLaunch`). La note est enregistrée au départ de la carte : la suivante, déjà visible dessous pendant
+  le geste, est utilisable tout de suite. « Moyen » fait partir la carte vers le haut. Elle passe derrière les
+  boutons. Réponse fermée, la carte résiste et revient. « À trier » se lance pareil.
+- Réponse ouverte, « Voir la réponse » descend et les trois notes montent l'une après l'autre.
 - « 3 sur 23 » compte les cartes sorties de la file. Une carte notée « À revoir » y reste et n'avance pas ce compte.
 - ↶ annule la dernière note, jusqu'à la note suivante ou à la sortie de l'écran, bilan compris. Pendant ce temps, la
   note n'est pas écrite dans le journal, qui est en ajout seul. La carte revient réponse ouverte.
@@ -189,8 +191,8 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 - Une bande par tag, celles à réviser d'abord. Un seul titre, « À réviser », reste au-dessus des nombres. « Sans tag » est en tête quand de telles cartes existent. La recherche
   trouve les tags et les cartes.
-- Pendant le défilement, la bande sous le doigt et les suivantes descendent de 16 points (« Tiroir »), puis reviennent au
-  lever du doigt. Animations réduites : seule l'ombre change.
+- Défilement « Élastique + pile » : plus une bande est loin du doigt, plus elle suit en retard ; en bas, les suivantes
+  s'empilent au-dessus de la barre. Un tag s'ouvre depuis sa bande ; tirer la page vers le bas l'y ramène.
 - Un tag ouvert range ses cartes en quatre tiroirs : Maintenant, D'ici 7 jours, Plus tard, Nouvelles. Un seul est ouvert.
 - Tag : nom de 40 caractères au plus, 6 couleurs et les couleurs libres, puis icône, emoji ou texte de 1 à 3 caractères.
 - Fermer « Modifier le tag » avec un changement non enregistré demande confirmation, par ✕ ou en glissant la feuille.

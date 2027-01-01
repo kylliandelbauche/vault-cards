@@ -401,13 +401,13 @@ struct RatingBar: View {
 
         func body(content: Content) -> some View {
             content
-                .allowsHitTesting(shown)
-                .accessibilityHidden(!shown)
                 .scaleEffect(shown ? 1 : scale).offset(y: shown || reduceMotion ? 0 : 100)
                 .animation(reduceMotion ? nil : spring, value: shown)
                 // Derrière la barre, qui est en verre, il ne doit pas se voir.
                 .opacity(shown ? 1 : 0)
                 .animation(reduceMotion ? nil : shown ? .linear(duration: 0.08) : .easeIn(duration: 0.2), value: shown)
+                .allowsHitTesting(shown)
+                .accessibilityHidden(!shown)
         }
     }
 }

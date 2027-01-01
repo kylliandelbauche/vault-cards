@@ -53,6 +53,8 @@ struct Strata: Equatable {
     static let shadow = dynamic(RGB(0x0F1432), RGB(0x000000)).opacity(0.2)
 
     static let radius: CGFloat = 32
+    /// Coins du haut d'une couche glissée sous une autre : cachés, même sous un tiroir fermé, plus bas que deux rayons.
+    static let tucked: CGFloat = 11
     /// Une couche glisse sous la précédente, jusqu'au-dessus de ses coins ronds.
     static let overlap: CGFloat = AnswerSlide.tuck
     static let gutter: CGFloat = 16
@@ -83,16 +85,15 @@ struct StrataStack<Content: View>: View {
 extension View {
     /// Couche d'une pile. `depth` 0 : au-dessus, coins ronds partout. Arcs simples : un coin continu courberait au-delà
     /// de `overlap`, et la couche du dessous dépasserait.
-    /// `rise` : ce que le fond ajoute en haut, caché sous la couche précédente, quand les deux ne bougent pas ensemble.
-    func stratum(_ depth: Int, fill: Color, rise: CGFloat = 0) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: depth == 0 ? Strata.radius : 0,
+    func stratum(_ depth: Int, fill: Color) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: depth == 0 ? Strata.radius : Strata.tucked,
                                            bottomLeadingRadius: Strata.radius, bottomTrailingRadius: Strata.radius,
-                                           topTrailingRadius: depth == 0 ? Strata.radius : 0, style: .circular)
+                                           topTrailingRadius: depth == 0 ? Strata.radius : Strata.tucked, style: .circular)
         return self
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, depth == 0 ? 0 : Strata.overlap)
             .background {
-                shape.fill(fill).shadow(color: Strata.shadow, radius: 7, y: 8).padding(.top, depth == 0 ? 0 : -rise)
+                shape.fill(fill).shadow(color: Strata.shadow, radius: 7, y: 8)
             }
             .contentShape(shape)
             .zIndex(-Double(depth))

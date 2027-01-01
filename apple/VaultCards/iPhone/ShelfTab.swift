@@ -20,6 +20,7 @@ struct ShelfTab: View {
     /// Hauteur de la barre du bas, que la liste traverse.
     @State private var under: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var opening
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -38,7 +39,9 @@ struct ShelfTab: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationTitle("Cartes")
             .navigationDestination(for: Deck.self) { deck in
-                DeckView(deck: deck, show: { path = $0.map { [$0] } ?? [] }, review: review)
+                DeckView(deck: deck, rises: true, show: { path = $0.map { [$0] } ?? [] }, review: review)
+                    // La page sort de la bande ; la tirer vers le bas ou depuis le bord gauche l'y ramène.
+                    .navigationTransition(.zoom(sourceID: deck, in: opening))
             }
         }
         .tint(.primary)
@@ -96,6 +99,7 @@ struct ShelfTab: View {
                         Band(style: .untagged, look: .deep, total: untagged.count,
                              today: buildQueue(untagged, history, now: now).count)
                             .stratum(0, fill: Strata.top)
+                            .matchedTransitionSource(id: Deck.untagged, in: opening)
                     }
                     .buttonStyle(.plain)
                 }
@@ -106,6 +110,7 @@ struct ShelfTab: View {
                         NavigationLink(value: Deck.tag(tag.name)) {
                             Band(style: style, look: .onBand, total: tag.total, today: tag.today)
                                 .modifier(Elastic(index: index, fill: style.strata.band, band: bands[index], motion: motion))
+                                .matchedTransitionSource(id: Deck.tag(tag.name), in: opening)
                         }
                         .buttonStyle(.plain)
                         .zIndex(-Double(index))

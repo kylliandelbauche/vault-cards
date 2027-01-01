@@ -46,19 +46,25 @@ final class PhoneFlowTests: XCTestCase {
 
     private var good: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Très bien'")).firstMatch }
 
+    /// Les boutons cachés sous la barre restent dans l'écran vu par les tests : seul un bouton qu'on peut toucher compte.
+    private func shows(_ button: XCUIElement) -> Bool {
+        let touchable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
+        return XCTWaiter.wait(for: [touchable], timeout: 5) == .completed
+    }
+
     func testAnswerOpensAndFoldsUnderTheQuestion() {
         launch("-demo")
         review(tag: "Philosophie")
-        XCTAssertFalse(good.exists)
+        XCTAssertFalse(good.isHittable)
         // Tirer vers le bas ouvre, glisser vers le haut fait défiler puis replie. Rien n'est noté.
         drag(0.25, 0.6)
-        XCTAssertTrue(good.waitForExistence(timeout: 5))
+        XCTAssertTrue(shows(good))
         see("obligation morale")
-        for _ in 0..<6 where good.exists { drag(0.65, 0.3) }
-        XCTAssertTrue(app.buttons["Voir la réponse"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where good.isHittable { drag(0.65, 0.3) }
+        XCTAssertTrue(shows(app.buttons["Voir la réponse"]))
         see("Carte 1 sur 1")
         tap("Voir la réponse")
-        XCTAssertTrue(good.waitForExistence(timeout: 5))
+        XCTAssertTrue(shows(good))
     }
 
     func testReviewScopeFollowsATagTouchedOnTheCard() {
@@ -81,7 +87,7 @@ final class PhoneFlowTests: XCTestCase {
         see("Carte 2 sur 10")
         tap("Annuler la dernière note")
         see("Carte 1 sur 10")
-        XCTAssertTrue(good.waitForExistence(timeout: 5))
+        XCTAssertTrue(shows(good))
     }
 
     func testCreateCardWithNewTag() {
@@ -254,7 +260,7 @@ final class PhoneFlowTests: XCTestCase {
         let ready = app.buttons["8 cartes prêtes. Touche pour les trier."]
         XCTAssertTrue(ready.waitForExistence(timeout: 20))
         see("Quelle est la capitale")
-        XCTAssertFalse(good.exists)
+        XCTAssertFalse(good.isHittable)
         ready.tap()
         XCTAssertTrue(app.buttons["Tout garder"].waitForExistence(timeout: 5))
     }
@@ -267,7 +273,7 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(failed.waitForExistence(timeout: 10))
         failed.swipeLeft()
         XCTAssertTrue(failed.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(good.exists)
+        XCTAssertTrue(shows(good))
         see("Carte 1 sur 10")
     }
 
