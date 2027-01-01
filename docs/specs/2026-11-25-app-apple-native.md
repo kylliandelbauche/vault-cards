@@ -125,16 +125,20 @@ révisions comptent, rien n'est perdu.
 
 - L'utilisateur choisit une note Markdown. Son titre suit les règles de `shared/source-title.ts` (premier H1 humanisé,
   sinon le nom du fichier), et `source_path` est le nom du fichier.
-- L'app appelle l'API Messages d'Anthropic en HTTP, car il n'y a pas de SDK officiel en Swift
-  ([API Messages](https://platform.claude.com/docs/en/api/messages)). Elle utilise le modèle `claude-opus-5-5`, l'effort
-  `medium`, une réponse contrainte par un schéma JSON (structured outputs) et le repli côté serveur
-  `fallbacks: "default"` si le modèle décline.
+- L'app appelle le service d'IA en HTTP, avec un même schéma JSON pour tous : `title`, `cards` (`front`, `back`, `tags`)
+  et `unreadable` (numéros des photos illisibles). Le cœur sait parler à Claude, OpenAI, Mistral et OpenRouter
+  (`AIService.swift`). Seul Claude est proposé dans l'interface pour l'instant, avec `claude-opus-5-5`, l'effort `medium`
+  et le repli côté serveur `fallbacks: "default"`.
+- La réponse n'est lue que si l'IA s'est arrêtée normalement. Un JSON qui ne suit pas le schéma est redemandé une fois ;
+  une réponse coupée ou un refus, jamais.
+- Dix messages d'erreur, les mêmes pour tous les services (`AIFailure.swift`), choisis d'après le statut et les codes
+  documentés. Le texte brut du service n'est jamais affiché.
 - Les règles de rédaction et de tags sont celles de `skill/flashcards/SKILL.md`. Le prompt reçoit les tags existants
   et les questions déjà posées pour cette note.
 - La note est passée entre balises `<note>`, comme de la donnée. Une note vide ou trop longue est refusée, jamais
   tronquée en silence.
-- Les propositions sont filtrées avant d'être gardées : question de 1 à 500 caractères, réponse de 1 à 1500, 1 à 5 tags
-  valides, pas de doublon de question, 50 cartes au plus.
+- Les propositions sont filtrées avant d'être gardées : question de 1 à 500 caractères, réponse de 1 à 1500, tags
+  valides (aucun n'est obligatoire, pas de maximum), pas de doublon de question, 50 cartes au plus.
 
 ## Boîte de réception (tranche 6)
 
@@ -193,7 +197,7 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
   pas quand on coche.
 - Fusionner et supprimer demandent toujours confirmation et s'annulent. Les cartes d'un tag supprimé peuvent recevoir un
   ou plusieurs autres tags, ou aucun.
-- Une carte peut n'avoir aucun tag ; il n'y a pas de maximum (5 pour les cartes proposées par l'IA). Le premier est le
+- Une carte peut n'avoir aucun tag ; il n'y a pas de maximum, même pour les cartes proposées par l'IA. Le premier est le
   principal. Plusieurs tags cochés d'un coup sur une carte sans tag se rangent de A à Z. Toucher un tag déjà ajouté le
   rend principal.
 

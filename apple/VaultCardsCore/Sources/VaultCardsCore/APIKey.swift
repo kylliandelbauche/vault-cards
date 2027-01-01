@@ -41,7 +41,7 @@ public enum APIKey {
         var r = URLRequest(url: checkEndpoint, timeoutInterval: 20)
         r.httpMethod = "GET"
         r.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        r.setValue(CardGeneration.apiVersion, forHTTPHeaderField: "anthropic-version")
+        r.setValue(AIService.claudeVersion, forHTTPHeaderField: "anthropic-version")
         return r
     }
 

@@ -2,8 +2,6 @@ import Foundation
 
 /// Règles des tags libres, alignées sur shared/tags.ts de la PWA.
 public enum Tags {
-    /// Tags proposés par l'IA pour une carte. Une carte de l'utilisateur n'a pas de maximum.
-    public static let maxFromAI = 5
     public static let nameMaxLength = 40
 
     /// Les « espaces » de `trim()` en JavaScript (TAG_SPACE_CLASS de shared/tags.ts).

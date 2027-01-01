@@ -28,7 +28,7 @@ final class APIKeyTests: XCTestCase {
         XCTAssertEqual(r.url?.host, "api.anthropic.com")
         XCTAssertEqual(r.url?.path, "/v1/models")
         XCTAssertEqual(r.value(forHTTPHeaderField: "x-api-key"), "sk-ant-x")
-        XCTAssertEqual(r.value(forHTTPHeaderField: "anthropic-version"), CardGeneration.apiVersion)
+        XCTAssertEqual(r.value(forHTTPHeaderField: "anthropic-version"), AIService.claudeVersion)
         XCTAssertNil(r.httpBody)
     }
 

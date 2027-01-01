@@ -106,7 +106,7 @@ final class CardGenerator {
             return await generateInbox(.text(text), job)
         case .photo:
             guard let photo else { return nil }
-            return await generateInbox(.image(photo, mediaType: "image/jpeg"), job)
+            return await generateInbox(.photos([photo]), job)
         }
     }
 
@@ -149,29 +149,28 @@ final class CardGenerator {
         defer { working = false }
         do {
             let (input, makeDrafts) = try await prepare()
-            let body = try CardGeneration.requestBody(input, existingTags: job.existingTags, existingQuestions: existingQuestions)
-            let (data, response) = try await URLSession.shared.data(for: CardGeneration.request(apiKey: key, body: body))
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let generated = try CardGeneration.parseGenerated(status: status, body: data)
-            let proposals = CardGeneration.clean(generated.cards, existingQuestions: existingQuestions + dropping)
+            let generated = try await CardGeneration.generate(
+                input, service: .claude, model: CardGeneration.defaultModel, apiKey: key, existingTags: job.existingTags,
+                asked: existingQuestions, known: dropping) { request in
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+                }
             let now = Date.now
-            let (drafts, title) = makeDrafts(proposals, now.millis, generated.title)
+            let (drafts, title) = makeDrafts(generated.cards, now.millis, generated.title)
             for var card in drafts {
                 card.tags = Tags.adding(job.tags, to: card.tags)
                 job.context.insert(StoredCard(card, updatedAt: now))
             }
             try job.context.save()
             job.sync.soon(job.context)
-            if proposals.isEmpty {
-                message = (.info, "Rien à retenir dans « \(title) » selon l'IA.")
-            } else {
-                message = (.success, "\(proposals.count) brouillon\(proposals.count > 1 ? "s" : "") depuis « \(title) ».")
-            }
-            return proposals.count
-        } catch is URLError {
-            message = (.error, "Pas de connexion avec l'IA. Réessaie plus tard.")
+            let count = drafts.count
+            message = (.success, "\(count) brouillon\(count > 1 ? "s" : "") depuis « \(title) ».")
+            return count
+        } catch AIFailure.noNewCard {
+            message = (.info, AIFailure.noNewCard.localizedDescription)
+        } catch is CancellationError {
         } catch {
-            fail(error, "Génération impossible.")
+            fail(error, AIFailure.impossible.localizedDescription)
         }
         return nil
     }
