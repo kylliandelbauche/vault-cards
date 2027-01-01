@@ -32,6 +32,11 @@ enum DemoData {
         CommandLine.arguments.first { $0.hasPrefix("-\(name)=") }.map { String($0.dropFirst(name.count + 2)) }
     }
 
+    private static let lessons = [
+        "La photosynthèse a lieu dans les chloroplastes. La plante utilise la lumière, l'eau et le dioxyde de carbone pour fabriquer du glucose. Elle rejette du dioxygène.",
+        "Le cœur a quatre cavités : deux oreillettes et deux ventricules. Le ventricule gauche envoie le sang dans l'aorte, vers tout le corps. Le ventricule droit l'envoie vers les poumons.",
+    ]
+
     #if os(iOS)
     /// `-demo-photos=8`, `-demo-files=20` ou `-demo-text=6000` (caractères) : contenu déjà dans « Nouvelle carte ».
     static var content: PendingCreation {
@@ -49,7 +54,7 @@ enum DemoData {
             }
         }
         if let count = option("demo-files").flatMap(Int.init) {
-            content.files = (0..<count).map { .init(name: $0 == 2 ? "un-document-au-nom-vraiment-tres-long-pour-une-ligne.md" : "chapitre-\($0 + 1).md", text: "# Chapitre \($0 + 1)\n\nTexte.") }
+            content.files = (0..<count).map { .init(name: $0 == 2 ? "un-document-au-nom-vraiment-tres-long-pour-une-ligne.md" : "chapitre-\($0 + 1).md", text: "# Chapitre \($0 + 1)\n\n" + lessons[$0 % lessons.count]) }
         }
         if let count = option("demo-text").flatMap(Int.init) {
             content.text = String(String(repeating: "Quand les taux montent, emprunter coûte plus cher. Les ménages achètent moins.\n", count: count / 78 + 1).prefix(count))

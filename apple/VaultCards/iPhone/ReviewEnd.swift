@@ -31,6 +31,10 @@ struct ReviewEnd: View {
     let again: () -> Void
     let choose: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Faux : les couches sont encore sous l'écran.
+    @State private var arrived = false
+
     private var title: String {
         if tally.total == 0 { return "Rien à réviser" }
         return scope.isAll ? "C'est tout pour l'instant" : scope.tags.count + (scope.untagged ? 1 : 0) > 1
@@ -44,16 +48,20 @@ struct ReviewEnd: View {
 
     var body: some View {
         let strata = Strata(TagTint(.green))
+        // Sans note donnée, l'écran ne conclut rien : il est là tout de suite.
+        let rises = tally.total > 0 && !reduceMotion, here = arrived || !rises
         PinnedPage {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Image(systemName: "checkmark").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44)
                     .background(strata.badge, in: RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+                    .scaleEffect(here ? 1 : 0.001).animation(.spring(duration: 0.4, bounce: 0.4).delay(0.34), value: here)
                     .padding(.bottom, Space.s)
                 Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Text(detail).font(.subheadline)
             }
             .padding(24)
             .stratum(0, fill: Strata.top)
+            .modifier(Rising(depth: 0, here: here))
             if tally.total > 0 {
                 ForEach(Array([(Rating.good, tally.good), (.hard, tally.hard), (.again, tally.again)].enumerated()),
                         id: \.offset) { index, row in
@@ -65,12 +73,37 @@ struct ReviewEnd: View {
                     .font(.headline)
                     .padding(.horizontal, 24).padding(.vertical, 14)
                     .stratum(index + 1, fill: strata.layer(index))
+                    .modifier(Rising(depth: index + 1, here: here))
                     .accessibilityElement(children: .combine)
                 }
             }
         } footer: {
-            InkButton(title: "Réviser à nouveau", action: again)
-            GlassButton(title: "Choisir des tags", action: choose)
+            Group {
+                InkButton(title: "Réviser à nouveau", action: again)
+                GlassButton(title: "Choisir des tags", action: choose)
+            }
+            // Avec la troisième couche.
+            .offset(y: here ? 0 : 180).animation(Rising.spring(2), value: here)
+        }
+        .onAppear { arrived = true }
+    }
+
+    /// La carte du haut monte du bas de l'écran ; chaque couche sort ensuite de sous la précédente.
+    private struct Rising: ViewModifier {
+        let depth: Int
+        let here: Bool
+
+        static func spring(_ depth: Int) -> Animation { .spring(duration: 0.5, bounce: 0.25).delay(0.06 + 0.07 * Double(depth)) }
+
+        /// Une couche porte aussi le retard de celles du dessus.
+        private func tucked(_ rank: Int) -> CGFloat { here || rank > depth ? 0 : -54 }
+
+        func body(content: Content) -> some View {
+            content
+                .offset(y: tucked(1)).animation(Self.spring(1), value: here)
+                .offset(y: tucked(2)).animation(Self.spring(2), value: here)
+                .offset(y: tucked(3)).animation(Self.spring(3), value: here)
+                .offset(y: here ? 0 : 560).animation(Self.spring(0), value: here)
         }
     }
 }

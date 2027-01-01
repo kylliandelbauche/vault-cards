@@ -73,10 +73,57 @@ struct NoticeBubble: View {
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 26))
                 .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
                 .padding(Space.s)
+                #if os(iOS)
+                .modifier(Flick { notices.dismiss() })
+                // De derrière le bouton du bas.
+                .transition(reduceMotion ? .opacity : .offset(y: 130).combined(with: .opacity))
+                #else
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+                #endif
                 .id(notice.id)
             }
         }
+        #if os(iOS)
+        .animation(reduceMotion ? .default : .rising, value: notices.current?.id)
+        #else
         .animation(.snappy, value: notices.current?.id)
+        #endif
     }
 }
+
+#if os(iOS)
+extension Animation {
+    /// Message qui monte de derrière le bouton.
+    static let rising = Animation.spring(duration: 0.65, bounce: 0.55)
+}
+
+/// Message qu'on lance de côté : il suit le doigt, puis part avec son élan ou revient.
+struct Flick: ViewModifier {
+    let gone: () -> Void
+    @State private var drag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: drag)
+            .rotationEffect(reduceMotion ? .zero : .degrees(Double(drag / 16)))
+            .opacity(reduceMotion ? 1 : 1 - min(0.6, abs(drag) / 500))
+            .gesture(DragGesture(minimumDistance: 10)
+                .onChanged { drag = $0.translation.width }
+                .onEnded { value in
+                    let speed = value.velocity.width, reached = drag + speed * 0.15
+                    let target: CGFloat = abs(reached) > 120 ? (reached < 0 ? -700 : 700) : 0
+                    let left = target - drag
+                    let spring = Animation.interpolatingSpring(duration: 0.6, bounce: target == 0 ? 0.5 : 0,
+                                                               initialVelocity: abs(left) < 1 ? 0 : min(20, max(-20, speed / left)))
+                    withAnimation(reduceMotion ? nil : spring) { drag = target }
+                    guard target != 0 else { return }
+                    Task {
+                        // Hors de l'écran, sans attendre la fin du ressort.
+                        if !reduceMotion { try? await Task.sleep(for: .seconds(0.35)) }
+                        gone()
+                    }
+                })
+    }
+}
+#endif

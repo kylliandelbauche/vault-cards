@@ -375,6 +375,8 @@ private struct Band: View {
 struct CardRows: View {
     let cards: [StoredCard]
     var query = ""
+    /// Les premières lignes montent l'une après l'autre.
+    var arriving = false
 
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
@@ -382,7 +384,7 @@ struct CardRows: View {
     @State private var editing: StoredCard?
 
     var body: some View {
-        ForEach(cards) { card in
+        ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
             Button { editing = card } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(highlighted(card.front, query)).font(.headline).lineLimit(2)
@@ -397,6 +399,7 @@ struct CardRows: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
+            .modifier(Arrival(rank: index, waits: arriving && index < 8))
             .accessibilityHint("Modifier la carte")
             .contextMenu {
                 Button("Modifier", systemImage: "pencil") { editing = card }
@@ -406,6 +409,26 @@ struct CardRows: View {
             }
         }
         .sheet(item: $editing) { EditCardSheet(card: $0) }
+    }
+}
+
+/// Ligne d'un tiroir qui s'ouvre : elle monte en fondu, d'autant plus tard qu'elle est basse.
+private struct Arrival: ViewModifier {
+    let rank: Int
+    @State private var here: Bool
+
+    init(rank: Int, waits: Bool) {
+        self.rank = rank
+        _here = State(initialValue: !waits)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(here ? 1 : 0)
+            .offset(y: here ? 0 : 25 + 20 * CGFloat(rank))
+            .onAppear {
+                if !here { withAnimation(.spring(duration: 0.42 + 0.09 * Double(rank), bounce: 0.21)) { here = true } }
+            }
     }
 }
 #endif

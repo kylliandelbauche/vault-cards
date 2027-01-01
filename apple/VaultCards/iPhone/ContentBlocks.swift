@@ -352,10 +352,10 @@ struct BottomMessages: View {
         VStack(spacing: 0) {
             NoticeBubble()
             if let news = creator.news {
-                CreationBubble(news: news).transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                CreationBubble(news: news).transition(reduceMotion ? .opacity : .offset(y: 130).combined(with: .opacity))
             }
         }
-        .animation(reduceMotion ? .default : .snappy, value: creator.news)
+        .animation(reduceMotion ? .default : .rising, value: creator.news)
     }
 }
 
@@ -363,8 +363,6 @@ struct BottomMessages: View {
 private struct CreationBubble: View {
     let news: CardCreator.News
     @Environment(CardCreator.self) private var creator
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drag: CGFloat = 0
 
     private var text: (title: String, detail: String) {
         switch news {
@@ -389,15 +387,8 @@ private struct CreationBubble: View {
         .background { RoundedRectangle(cornerRadius: 26).fill(Strata.top).shadow(color: .black.opacity(0.22), radius: 12, y: 8) }
         .contentShape(RoundedRectangle(cornerRadius: 26))
         .padding(.horizontal, Strata.gutter).column()
-        .offset(x: drag)
-        .opacity(reduceMotion ? 1 : 1 - min(0.6, abs(drag) / 500))
         .onTapGesture { creator.openNews() }
-        .gesture(DragGesture(minimumDistance: 10)
-            .onChanged { drag = $0.translation.width }
-            .onEnded { value in
-                guard abs(value.predictedEndTranslation.width) > 140 else { return withAnimation(.bouncy) { drag = 0 } }
-                withAnimation(.easeIn(duration: 0.18)) { drag = value.translation.width < 0 ? -700 : 700 } completion: { creator.news = nil }
-            })
+        .modifier(Flick { if creator.news == news { creator.news = nil } })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(text.title). \(text.detail)")
         .accessibilityAddTraits(.isButton)

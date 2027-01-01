@@ -83,7 +83,8 @@ struct StrataStack<Content: View>: View {
 extension View {
     /// Couche d'une pile. `depth` 0 : au-dessus, coins ronds partout. Arcs simples : un coin continu courberait au-delà
     /// de `overlap`, et la couche du dessous dépasserait.
-    func stratum(_ depth: Int, fill: Color) -> some View {
+    /// `rise` : ce que le fond ajoute en haut, caché sous la couche précédente, quand les deux ne bougent pas ensemble.
+    func stratum(_ depth: Int, fill: Color, rise: CGFloat = 0) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: depth == 0 ? Strata.radius : 0,
                                            bottomLeadingRadius: Strata.radius, bottomTrailingRadius: Strata.radius,
                                            topTrailingRadius: depth == 0 ? Strata.radius : 0, style: .circular)
@@ -91,7 +92,7 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, depth == 0 ? 0 : Strata.overlap)
             .background {
-                shape.fill(fill).shadow(color: Strata.shadow, radius: 7, y: 8)
+                shape.fill(fill).shadow(color: Strata.shadow, radius: 7, y: 8).padding(.top, depth == 0 ? 0 : -rise)
             }
             .contentShape(shape)
             .zIndex(-Double(depth))

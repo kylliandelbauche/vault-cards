@@ -132,11 +132,11 @@ final class AnswerTests: XCTestCase {
         XCTAssertFalse(short.release(at: 130, from: 163, wasOpen: false, velocity: 0).open)
         XCTAssertTrue(short.release(at: 120, from: 163, wasOpen: false, velocity: 0).open)
         XCTAssertEqual(long.release(at: 750, from: 763, wasOpen: false, velocity: -0.5),
-                       .init(hidden: 0, open: true, duration: 0.32))
+                       .init(hidden: 0, open: true, duration: nil))
     }
 
     func testShortAnswerFoldsPastThirtyPercentOrWithAFlick() {
-        XCTAssertEqual(short.release(at: 40, from: 0, wasOpen: true, velocity: 0), .init(hidden: 0, open: true, duration: 0.32))
+        XCTAssertEqual(short.release(at: 40, from: 0, wasOpen: true, velocity: 0), .init(hidden: 0, open: true, duration: nil))
         XCTAssertFalse(short.release(at: 60, from: 0, wasOpen: true, velocity: 0).open)
         XCTAssertFalse(short.release(at: 10, from: 0, wasOpen: true, velocity: 1).open)
     }

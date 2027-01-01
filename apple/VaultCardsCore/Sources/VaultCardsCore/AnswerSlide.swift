@@ -12,8 +12,6 @@ public struct AnswerSlide: Equatable, Sendable {
     public static let tapDistance = 6.0
     /// Doigt immobile plus longtemps : aucun élan.
     public static let restDelay = 0.08
-    /// Durée d'une ouverture ou d'un repli, en secondes.
-    public static let settle = 0.32
 
     private static let openDistance = 40.0, flick = 0.4, foldShare = 0.3, endMargin = 24.0, momentum = 260.0
 
@@ -29,7 +27,8 @@ public struct AnswerSlide: Equatable, Sendable {
     public struct Target: Equatable, Sendable {
         public var hidden: Double
         public var open: Bool
-        public var duration: Double
+        /// Durée d'un défilement, en secondes. nil : ouverture ou repli, par un ressort.
+        public var duration: Double?
     }
 
     /// Position pendant le geste, bornée entre ouverte et repliée.
@@ -37,14 +36,14 @@ public struct AnswerSlide: Equatable, Sendable {
 
     /// Où la réponse s'arrête quand le doigt se lève.
     public func release(at hidden: Double, from start: Double, wasOpen: Bool, velocity: Double) -> Target {
-        let open = Target(hidden: 0, open: true, duration: Self.settle)
-        let fold = Target(hidden: folded, open: false, duration: Self.settle)
+        let open = Target(hidden: 0, open: true)
+        let fold = Target(hidden: folded, open: false)
         guard wasOpen else { return start - hidden > Self.openDistance || velocity < -Self.flick ? open : fold }
         if hidden > end {
             let flicked = velocity > Self.flick && start >= end - Self.endMargin
             // Un élan venu du milieu du texte s'arrête à la fin : replier demande un second geste.
             let pulled = velocity <= Self.flick && hidden - end > Self.foldShare * (folded - end)
-            return flicked || pulled ? fold : Target(hidden: end, open: true, duration: Self.settle)
+            return flicked || pulled ? fold : Target(hidden: end, open: true)
         }
         guard velocity != 0 else { return Target(hidden: hidden, open: true, duration: 0) }
         return Target(hidden: min(end, max(0, hidden + velocity * Self.momentum)), open: true,

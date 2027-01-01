@@ -6,6 +6,8 @@ import VaultCardsCore
 /// fait défiler puis la replie. Ouverte, la carte se note avec les trois boutons, ou en glissant à gauche ou à droite.
 struct ReviewCard: View {
     let item: SessionItem
+    let role: CardRole
+    let hand: Hand
     let review: (String) -> Void
     let browse: (String) -> Void
     let addTag: () -> Void
@@ -33,9 +35,9 @@ struct ReviewCard: View {
     @State private var drag: CGFloat = 0
     /// « Moyen » fait partir la carte vers le haut.
     @State private var lift: CGFloat = 0
+    @State private var flight: Flight?
     /// Le menu « … » n'hérite pas du fondu de la carte : il a le sien.
     @State private var appeared = false
-    @State private var leaving = false
     @GestureState private var touching = false
 
     private final class Shown { var hidden = 0.0 }
@@ -47,50 +49,63 @@ struct ReviewCard: View {
         var last: Date
     }
 
-    init(item: SessionItem, opened: Bool, review: @escaping (String) -> Void, browse: @escaping (String) -> Void,
+    init(item: SessionItem, role: CardRole, hand: Hand, opened: Bool, review: @escaping (String) -> Void, browse: @escaping (String) -> Void,
          addTag: @escaping () -> Void, edit: @escaping () -> Void, delete: @escaping () -> Void,
          rate: @escaping (Rating) -> Void) {
-        self.item = item
+        (self.item, self.role, self.hand) = (item, role, hand)
         (self.review, self.browse, self.addTag, self.edit, self.delete, self.rate) = (review, browse, addTag, edit, delete, rate)
         _opened = State(initialValue: opened)
         _hidden = State(initialValue: opened ? 0 : nil)
+        // La carte du dessous est déjà prête, sans fondu.
+        _appeared = State(initialValue: role == .next)
     }
 
     private var strata: Strata { book.strata(item.card.displayTags) }
 
-    /// Note visée par le geste.
-    private var aimed: Rating? { drag < -80 ? .again : drag > 80 ? .good : nil }
-
     var body: some View {
-        VStack(spacing: Space.m) {
-            GeometryReader { space in
+        GeometryReader { space in
                 let slide = AnswerSlide(answer: answerHeight, room: space.size.height - questionHeight)
                 card(slide, space.size.height)
                     // D'un seul bloc : pendant un fondu, la réponse ne se voit pas à travers la question.
                     .compositingGroup()
+                    .opacity(appeared ? 1 : 0)
                     .padding(.horizontal, Strata.gutter).column()
                     .frame(maxHeight: .infinity, alignment: .top)
                     .contentShape(Rectangle())
-                    .offset(x: drag, y: -lift)
-                    .rotationEffect(reduceMotion ? .zero : .degrees(Double(drag / 28)), anchor: .bottom)
+                    .launching(role, hand: hand, x: drag, up: lift, middle: min(1, questionHeight / max(1, space.size.height)))
                     .coordinateSpace(.named("card"))
-                    .simultaneousGesture(gesture(slide))
-            }
-            .overlay(alignment: .bottom) { BottomMessages() }
-            // Au-dessus aussi : une carte notée passe derrière ces boutons.
-            bar.zIndex(1)
+                    .simultaneousGesture(gesture(slide, space.size))
+                    .onChange(of: hand.ask) { _, ask in
+                        guard role == .front else { return }
+                        switch ask?.order {
+                        case .toggle: toggle()
+                        case .rate(let rating): leave(rating, speed: CardLaunch.tap, space.size)
+                        default: break
+                        }
+                    }
         }
         .onAppear { withAnimation(.smooth) { appeared = true } }
+        .onChange(of: role == .front && opened, initial: true) { if role == .front { hand.opened = opened } }
+        .onChange(of: role) { _, now in
+            switch now {
+            case .front:
+                hand.opened = opened
+                // Rendue par « Annuler » alors qu'elle partait encore.
+                if drag != 0 || lift != 0 { withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.3)) { (drag, lift) = (0, 0) } }
+            case .next: (opened, hidden, drag, lift) = (false, nil, 0, 0)
+            case .gone:
+                if let flight { withAnimation(flight.animation) { (drag, lift) = (flight.x, flight.up) } }
+            }
+        }
         .onChange(of: touching) { _, now in
             // Geste interrompu par le système : la carte revient en place.
-            if !now, let move, !leaving {
-                if move.kind == .slide { settle(opened ? 0 : nil, AnswerSlide.settle) }
+            if !now, let move, role == .front {
+                if move.kind == .slide { settle(opened ? 0 : nil) }
                 self.move = nil
-                withAnimation(.bouncy) { drag = 0 }
+                back()
             }
         }
         .onChange(of: item.card.back) { (opened, hidden) = (false, nil) }
-        .sensoryFeedback(.selection, trigger: aimed)
     }
 
     // MARK: Couches
@@ -199,34 +214,53 @@ struct ReviewCard: View {
 
     // MARK: Gestes
 
-    private func gesture(_ slide: AnswerSlide) -> some Gesture {
+    private func gesture(_ slide: AnswerSlide, _ size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: AnswerSlide.tapDistance, coordinateSpace: .named("card"))
             .updating($touching) { _, state, _ in state = true }
             .onChanged { value in
-                guard !leaving else { return }
+                guard role == .front else { return }
                 if move == nil {
                     let kind = kind(value)
                     move = Move(kind: kind, start: kind == .slide ? min(shown.hidden, slide.folded) : 0, last: value.time)
                 }
                 move?.last = value.time
                 switch move?.kind {
-                case .swipe: drag = value.translation.width
+                case .swipe:
+                    // Réponse fermée : la carte résiste et ne se note pas.
+                    drag = value.translation.width * (opened ? 1 : 0.5)
+                    hand.pull = drag
+                    hand.held = opened
                 case .slide: hidden = slide.dragged(from: move?.start ?? 0, by: -value.translation.height)
                 default: break
                 }
             }
             .onEnded { value in
-                guard let move, !leaving else { return }
+                guard let move, role == .front else { return }
                 self.move = nil
                 switch move.kind {
                 case .ignored: break
                 case .swipe:
-                    if let aimed { leave(aimed) } else { withAnimation(.bouncy) { drag = 0 } }
+                    let still = value.time.timeIntervalSince(move.last) > AnswerSlide.restDelay
+                    let speed = still ? 0 : value.velocity.width
+                    if opened, let side = CardLaunch.release(at: drag, velocity: speed) {
+                        leave(side == .left ? .again : .good, speed: speed, size)
+                    } else {
+                        back(speed * (opened ? 1 : 0.5))
+                    }
                 case .slide:
                     let still = value.time.timeIntervalSince(move.last) > AnswerSlide.restDelay
                     let target = slide.release(at: hidden ?? slide.folded, from: move.start, wasOpen: opened,
                                                velocity: still ? 0 : -value.velocity.height / 1_000)
-                    settle(target.open ? target.hidden : nil, target.duration)
+                    if let duration = target.duration {
+                        withAnimation(reduceMotion || duration == 0 ? nil : .timingCurve(0.215, 0.61, 0.355, 1, duration: duration)) {
+                            hidden = target.hidden
+                        }
+                    } else {
+                        let left = target.hidden - (hidden ?? slide.folded)
+                        // La vitesse du doigt, rapportée au chemin qui reste.
+                        let speed = still || abs(left) < 1 ? 0 : -value.velocity.height / left
+                        settle(target.open ? target.hidden : nil, speed: min(12, max(-12, speed)))
+                    }
                 }
             }
     }
@@ -235,79 +269,40 @@ struct ReviewCard: View {
     private func kind(_ value: DragGesture.Value) -> Move.Kind {
         let start = value.startLocation.y
         if start < tagLineHeight { return .ignored }
-        if abs(value.translation.width) > abs(value.translation.height) { return opened ? .swipe : .ignored }
+        if abs(value.translation.width) > abs(value.translation.height) { return .swipe }
         return questionScrolls && start < questionHeight ? .ignored : .slide
     }
 
-    private func settle(_ target: Double?, _ duration: Double) {
-        withAnimation(reduceMotion || duration == 0 ? nil : .timingCurve(0.215, 0.61, 0.355, 1, duration: duration)) {
+    private func settle(_ target: Double?, speed: Double = 0) {
+        withAnimation(reduceMotion ? nil : .interpolatingSpring(duration: 0.45, bounce: 0.12, initialVelocity: speed)) {
             hidden = target
             opened = target != nil
         }
     }
 
     private func toggle() {
-        guard !leaving else { return }
-        settle(opened ? nil : 0, AnswerSlide.settle)
+        guard role == .front else { return }
+        settle(opened ? nil : 0)
     }
 
-    /// La carte part dans le sens de sa note, puis la note est enregistrée.
-    private func leave(_ rating: Rating) {
-        guard opened, !leaving else { return }
-        leaving = true
-        guard !reduceMotion else { return rate(rating) }
-        withAnimation(.easeIn(duration: rating == .hard ? 0.24 : 0.18)) {
-            switch rating {
-            case .again: drag = -700
-            // Juste au-delà du haut de l'écran : plus loin, l'écran resterait vide.
-            case .hard: lift = min(questionHeight + answerHeight, 900) + 130
-            case .good: drag = 700
-            }
-        } completion: { rate(rating) }
-    }
-
-    // MARK: Notes
-
-    private var bar: some View {
-        Group {
-            if opened { ratings } else {
-                InkButton(title: "Voir la réponse", action: toggle).keyboardShortcut(.space, modifiers: [])
-            }
+    private func back(_ speed: CGFloat = 0) {
+        hand.held = false
+        withAnimation(reduceMotion ? nil : .thrown(0.5, bounce: 0.3, speed: speed, left: -drag)) {
+            drag = 0
+            hand.pull = 0
         }
-        .frame(minHeight: 62, alignment: .bottom)
-        .padding(.horizontal, Strata.gutter).padding(.bottom, Space.s)
-        .column()
-        .disabled(leaving)
     }
 
-    private var ratings: some View {
-        let now = Date.now.millis
-        let due = previewDue(item.state, now: now)
-        // Très grand texte : une note par ligne, sinon les libellés sont coupés.
-        let large = typeSize.isAccessibilitySize
-        let bar = large ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: 9))
-        let label = large ? AnyLayout(HStackLayout(spacing: Space.m)) : AnyLayout(VStackLayout(spacing: 1))
-        return bar {
-            ForEach(Rating.allCases, id: \.self) { rating in
-                let on = aimed == rating
-                let delay = delayLabel(from: now, to: due[rating] ?? now)
-                Button { leave(rating) } label: {
-                    label {
-                        Text(rating.label).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                        if large { Spacer(minLength: Space.s) }
-                        Text(delay).font(.footnote).lineLimit(1)
-                    }
-                    .foregroundStyle(on ? Strata.onInk : Color.primary)
-                    .padding(.horizontal, large ? 24 : Space.xs)
-                    .frame(maxWidth: .infinity, minHeight: large ? 52 : 62)
-                    .raised(RoundedRectangle(cornerRadius: 24), fill: on ? Strata.ink : Strata.top)
-                }
-                .buttonStyle(PressStyle())
-                .keyboardShortcut(KeyEquivalent(Character(String(rating.rawValue))), modifiers: [])
-                .accessibilityLabel("\(rating.label), dans \(delay)")
-            }
+    /// La carte part du côté de sa note, « Moyen » vers le haut. La note est enregistrée tout de suite : la suivante n'attend pas.
+    private func leave(_ rating: Rating, speed: CGFloat, _ size: CGSize) {
+        guard opened, role == .front else { return }
+        hand.held = false
+        flight = switch rating {
+        case .hard: Flight(up: size.height * 1.2, speed: speed)
+        case .again: Flight(.left, from: drag, speed: speed, width: size.width)
+        case .good: Flight(.right, from: drag, speed: speed, width: size.width)
         }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        rate(rating)
     }
 
     /// Décale la réponse et note la position réellement affichée.
@@ -323,6 +318,96 @@ struct ReviewCard: View {
         func body(content: Content) -> some View {
             shown.hidden = hidden
             return content.offset(y: -hidden)
+        }
+    }
+}
+
+/// Boutons sous la carte : « Voir la réponse », ou les trois notes. Ils restent en place d'une carte à l'autre.
+struct RatingBar: View {
+    let item: SessionItem
+    let hand: Hand
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Délais affichés. Ils ne changent pas pendant que les notes redescendent.
+    @State private var delays: [Rating: String] = [:]
+
+    var body: some View {
+        Group {
+            // Très grand texte : les notes prennent trois lignes, et leur place n'est prise qu'une fois la réponse ouverte.
+            if typeSize.isAccessibilitySize {
+                if hand.opened { ratings } else { see }
+            } else {
+                // « Relais » : le bouton descend, les notes montent l'une après l'autre.
+                ZStack(alignment: .bottom) {
+                    see.modifier(Relay(shown: !hand.opened, scale: 0.9, spring: .spring(duration: 0.4, bounce: 0)))
+                    ratings
+                }
+            }
+        }
+        .frame(minHeight: 62, alignment: .bottom)
+        .padding(.horizontal, Strata.gutter).padding(.bottom, Space.s)
+        .column()
+        .onChange(of: hand.opened, initial: true) { _, opened in
+            guard opened else { return }
+            let now = Date.now.millis, due = previewDue(item.state, now: now)
+            delays = Dictionary(uniqueKeysWithValues: Rating.allCases.map { ($0, delayLabel(from: now, to: due[$0] ?? now)) })
+        }
+        .sensoryFeedback(.selection, trigger: hand.aimed)
+    }
+
+    private var see: some View {
+        InkButton(title: "Voir la réponse") { if !hand.opened { hand.send(.toggle) } }.keyboardShortcut(.space, modifiers: [])
+    }
+
+    private var ratings: some View {
+        // Très grand texte : une note par ligne, sinon les libellés sont coupés.
+        let large = typeSize.isAccessibilitySize
+        let bar = large ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: 9))
+        let label = large ? AnyLayout(HStackLayout(spacing: Space.m)) : AnyLayout(VStackLayout(spacing: 1))
+        return bar {
+            ForEach(Array(Rating.allCases.enumerated()), id: \.element) { index, rating in
+                let side: CardLaunch.Side? = rating == .again ? .left : rating == .good ? .right : nil
+                let on = side != nil && hand.aimed == side
+                let delay = delays[rating] ?? " "
+                Button { hand.send(.rate(rating)) } label: {
+                    label {
+                        Text(rating.label).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                        if large { Spacer(minLength: Space.s) }
+                        Text(delay).font(.footnote).lineLimit(1)
+                    }
+                    .foregroundStyle(on ? Strata.onInk : Color.primary)
+                    .padding(.horizontal, large ? 24 : Space.xs)
+                    .frame(maxWidth: .infinity, minHeight: large ? 52 : 62)
+                    .raised(RoundedRectangle(cornerRadius: 24), fill: on ? Strata.ink : Strata.top)
+                }
+                .buttonStyle(PressStyle())
+                .keyboardShortcut(KeyEquivalent(Character(String(rating.rawValue))), modifiers: [])
+                .accessibilityLabel("\(rating.label), dans \(delay)")
+                .bumped(side.map(hand.lift) ?? 0)
+                // Départ quand le bouton a fait 12, 26 puis 40 % de sa descente. Elles repartent ensemble.
+                .modifier(Relay(shown: large || hand.opened,
+                                spring: .spring(duration: 0.45, bounce: 0.26).delay(hand.opened ? [0.038, 0.063, 0.087][index] : 0)))
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// Bouton qui monte de derrière la barre du bas, ou y descend. Touchable dès le départ.
+    private struct Relay: ViewModifier {
+        let shown: Bool
+        var scale = 1.0
+        let spring: Animation
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func body(content: Content) -> some View {
+            content
+                .allowsHitTesting(shown)
+                .accessibilityHidden(!shown)
+                .scaleEffect(shown ? 1 : scale).offset(y: shown || reduceMotion ? 0 : 100)
+                .animation(reduceMotion ? nil : spring, value: shown)
+                // Derrière la barre, qui est en verre, il ne doit pas se voir.
+                .opacity(shown ? 1 : 0)
+                .animation(reduceMotion ? nil : shown ? .linear(duration: 0.08) : .easeIn(duration: 0.2), value: shown)
         }
     }
 }
