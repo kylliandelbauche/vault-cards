@@ -243,7 +243,7 @@ public enum CardGeneration {
             var tagKeys = Set<String>()
             let tags = p.tags.map(Tags.normalize).filter { Tags.error($0) == nil && tagKeys.insert(Tags.key($0)).inserted }
             guard !tags.isEmpty, seen.insert(key(front)).inserted else { continue }
-            kept.append(Proposal(front: front, back: back, tags: Array(tags.prefix(Tags.maxPerCard))))
+            kept.append(Proposal(front: front, back: back, tags: Array(tags.prefix(Tags.maxFromAI))))
             if kept.count == maxCards { break }
         }
         return kept

@@ -17,6 +17,8 @@ final class SyncService {
     private(set) var needsUpdate = false
     private(set) var error: String?
     private(set) var isSyncing = false
+    /// Révision que l'utilisateur peut encore annuler. Les journaux sont en ajout seul : elle n'y est écrite qu'après.
+    var heldReview: String?
     /// Une synchro demandée pendant une autre : relancée juste après.
     private var again = false
     /// Surveillance du dossier (changements des autres appareils), active tant que l'app est au premier plan.
@@ -60,6 +62,7 @@ final class SyncService {
         defaults.removeObject(forKey: Key.lastSync)
         for card in (try? context.fetch(FetchDescriptor<StoredCard>())) ?? [] { card.journaled = false }
         for review in (try? context.fetch(FetchDescriptor<StoredReview>())) ?? [] { review.journaled = false }
+        for tag in (try? context.fetch(FetchDescriptor<StoredTag>())) ?? [] { tag.journaled = false }
         try? context.save()
         folderName = url.lastPathComponent
         lastSync = nil
@@ -128,10 +131,14 @@ final class SyncService {
         let me = Device.id
         let pendingCards = try context.fetch(FetchDescriptor<StoredCard>(predicate: #Predicate { $0.journaled == false }))
         let pendingReviews = try context.fetch(FetchDescriptor<StoredReview>(predicate: #Predicate { $0.journaled == false }))
+            .filter { $0.id != heldReview }
+        let pendingTags = try context.fetch(FetchDescriptor<StoredTag>(predicate: #Predicate { $0.journaled == false }))
+        let tagSnapshot = Dictionary(pendingTags.map { ($0.key, $0.updatedAt) }, uniquingKeysWith: { a, _ in a })
         let snapshot = Dictionary(pendingCards.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { a, _ in a })
         let input = SyncInput(device: me, deviceName: Self.deviceName, now: Date.now.millis,
                               pendingCards: pendingCards.map { CardEvent(device: me, at: $0.updatedAt.millis, card: $0.card) },
                               pendingReviews: pendingReviews.compactMap(\.review),
+                              pendingTags: pendingTags.map { TagEvent(device: me, at: $0.updatedAt.millis, tag: $0.style) },
                               offsets: defaults.dictionary(forKey: Key.offsets) as? [String: Int] ?? [:])
 
         let result = await Task.detached(priority: .utility) { () -> Result<SyncOutput, Error> in
@@ -152,6 +159,7 @@ final class SyncService {
                 // Une carte modifiée pendant la synchro garde son changement en attente.
                 for card in pendingCards where snapshot[card.id] == card.updatedAt { card.journaled = true }
                 for review in pendingReviews { review.journaled = true }
+                for tag in pendingTags where tagSnapshot[tag.key] == tag.updatedAt { tag.journaled = true }
             }
             try apply(out, me: me, context)
             // Après un échec, la prochaine synchro doit relire les mêmes lignes, même après redémarrage.
@@ -190,6 +198,25 @@ final class SyncService {
                     context.insert(card)
                     stored[card.id] = card
                 }
+            }
+        }
+        if !out.incomingTags.isEmpty {
+            let all = try context.fetch(FetchDescriptor<StoredTag>())
+            var stored = Dictionary(all.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+            for e in out.incomingTags {
+                let tag: StoredTag
+                if let local = stored[e.key] {
+                    guard e.wins(overAt: local.updatedAt.millis, device: local.updatedBy.isEmpty ? me : local.updatedBy) else { continue }
+                    local.set(e.tag)
+                    tag = local
+                } else {
+                    tag = StoredTag(e.tag)
+                    context.insert(tag)
+                    stored[e.key] = tag
+                }
+                tag.updatedAt = Date(millis: e.at)
+                tag.updatedBy = e.device
+                tag.journaled = true
             }
         }
         if !out.incomingReviews.isEmpty {

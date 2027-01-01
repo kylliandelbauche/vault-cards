@@ -10,9 +10,9 @@ L’app fonctionne hors ligne, sans compte Vault Cards ni serveur à installer.
 La synchronisation et la génération par IA sont facultatives.
 
 <p align="center">
-  <img src="docs/screenshots/apple-revision.png" width="30%" alt="Réponse révélée et délai proposé pour chacune des trois notes">
-  <img src="docs/screenshots/apple-cartes.png" width="30%" alt="Mes cartes avec recherche et filtre par document">
-  <img src="docs/screenshots/apple-tags.png" width="30%" alt="Mes tags avec les cartes à revoir aujourd’hui et les thèmes à jour">
+  <img src="docs/screenshots/apple-revision.png" width="30%" alt="Réponse longue ouverte partie par partie, avec trois notes">
+  <img src="docs/screenshots/apple-cartes.png" width="30%" alt="Cartes rangées en bandes, une couleur et une icône par tag">
+  <img src="docs/screenshots/apple-tags.png" width="30%" alt="Choix de la couleur et de l’icône d’un tag">
 </p>
 
 <p align="center"><sub>Captures du simulateur iPhone avec des cartes fictives.</sub></p>
@@ -52,25 +52,25 @@ Relancez l’installation depuis Xcode en conservant le même identifiant. Le pr
 
 ## Réviser une première carte
 
-1. Dans **Mes cartes**, choisissez **+**. Saisissez « Quelle est la capitale du Portugal ? » et « Lisbonne ».
-2. Choisissez **Ajouter des tags**, saisissez « Géographie » et créez le tag. Sur iPhone, si la recherche masque **Valider**, fermez-la avec la croix à côté du champ. Choisissez **Valider**, puis **Enregistrer**.
-3. Dans **Accueil**, lancez **Commencer à étudier**. Répondez de mémoire, choisissez **Voir la réponse**, puis **Je ne sais pas**, **Moyen** ou **Très bien**.
+1. Choisissez **Créer** sur iPhone, ou **+** dans **Mes cartes** sur Mac. Saisissez « Quelle est la capitale du Portugal ? » et « Lisbonne ».
+2. Ajoutez un tag « Géographie », puis enregistrez la carte. Sur iPhone, choisissez aussi la couleur et l’icône du tag.
+3. Ouvrez **Réviser** sur iPhone, ou lancez **Commencer à étudier** dans **Accueil** sur Mac. Répondez de mémoire, choisissez **Voir la réponse**, puis **À revoir**, **Moyen** ou **Très bien**.
 
 Sur Mac, la touche **Espace** révèle la réponse. Les touches **1**, **2** et **3** donnent les trois notes dans cet ordre.
 
 Les cartes à revoir passent avant les nouvelles, limitées à 20 par jour pour l’ensemble des tags.
-Pour étudier librement un sujet, filtrez **Mes cartes** par recherche ou par document et lancez la révision de la liste.
+Pour étudier librement un sujet, cherchez-le dans **Cartes** (**Mes cartes** sur Mac) et lancez la révision des résultats.
 La première note donnée en révision libre ne consomme pas le quota de nouvelles cartes.
 
 ## Où vont les données ?
 
 **Par défaut**, les cartes et l’historique restent dans une base locale sur chaque appareil.
 
-**Pour synchroniser vos appareils**, ouvrez **Synchro** et choisissez le même dossier privé, par exemple dans iCloud Drive.
-L’app y ajoute des journaux de cartes et de révisions. La base SQLite reste locale.
+**Pour synchroniser vos appareils**, ouvrez **Synchro** (dans les réglages sur iPhone) et choisissez le même dossier privé, par exemple dans iCloud Drive.
+L’app y ajoute des journaux de cartes, de tags et de révisions. La base SQLite reste locale.
 L’app ne chiffre pas ces journaux. Toute personne ayant accès au dossier peut en lire le contenu.
 
-**Pour générer des cartes**, choisissez une note, un texte ou une photo dans **Générer**.
+**Pour générer des cartes**, choisissez une note, un texte ou une photo dans **Générer** sur Mac, ou **Créer › Avec l’IA** sur iPhone.
 Anthropic reçoit le contenu choisi avec les tags existants. Pour une note, l’app inclut aussi le titre et les
 questions déjà associées au même nom de fichier. La dictée est transcrite sur l’appareil.
 Vous pouvez relire le texte avant l’envoi. L’audio reste local.

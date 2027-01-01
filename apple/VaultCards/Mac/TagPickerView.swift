@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import VaultCardsCore
@@ -32,12 +33,12 @@ struct TagPickerView: View {
             List {
                 Section("Sur cette carte · \(selection.selected.count)") {
                     if selection.selected.isEmpty {
-                        Text("Aucun tag pour l'instant.").foregroundStyle(.secondary)
+                        Text("Choisis un tag dans la liste, ou écris son nom pour le créer.").foregroundStyle(.secondary)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(selection.selected, id: \.self) { name in
-                                    Button { message = selection.toggle(name) } label: {
+                                    Button { selection.toggle(name) } label: {
                                         Label(name, systemImage: "xmark.circle.fill").labelStyle(TrailingIcon())
                                     }
                                     .buttonStyle(.bordered)
@@ -47,7 +48,7 @@ struct TagPickerView: View {
                         }
                     }
                     if let message {
-                        Text(message).foregroundStyle(.red)
+                        Label(message, systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.error)
                     }
                 }
                 if selection.canCreate(choices, query: query) {
@@ -62,7 +63,7 @@ struct TagPickerView: View {
                 ForEach(letters, id: \.self) { letter in
                     Section(letter) {
                         ForEach(sections[letter] ?? [], id: \.name) { tag in
-                            Button { message = selection.toggle(tag.name) } label: {
+                            Button { selection.toggle(tag.name) } label: {
                                 HStack {
                                     Text(tag.name)
                                     Spacer()
@@ -80,14 +81,6 @@ struct TagPickerView: View {
                 }
             }
             .searchable(text: $query, isPresented: $searching, prompt: "Rechercher ou créer un tag")
-            #if os(iOS)
-            // La recherche masque « Valider » sur iPhone. Ne la fermer qu'après un ajout réussi.
-            .onChange(of: selection.selected.count) { before, after in
-                guard after > before else { return }
-                query = ""
-                searching = false
-            }
-            #endif
             .onSubmit(of: .search) { if selection.canCreate(choices, query: query) { create() } }
             .onChange(of: query) { message = nil }
             .navigationTitle("Ajouter des tags")
@@ -99,7 +92,7 @@ struct TagPickerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Valider") {
-                        onDone(selection.selected)
+                        onDone(selection.ordered)
                         dismiss()
                     }
                 }
@@ -111,9 +104,7 @@ struct TagPickerView: View {
             }
         }
         .interactiveDismissDisabled(selection.selected != initial)
-        #if os(macOS)
         .frame(minWidth: 420, minHeight: 480)
-        #endif
     }
 
     private func create() {
@@ -130,3 +121,4 @@ private struct TrailingIcon: LabelStyle {
         }
     }
 }
+#endif

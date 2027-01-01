@@ -35,16 +35,19 @@ public struct SyncInput: Sendable {
     /// Changements de cartes de cet appareil pas encore écrits dans son journal.
     public var pendingCards: [CardEvent]
     public var pendingReviews: [Review]
+    /// Réglages de tags pas encore écrits.
+    public var pendingTags: [TagEvent]
     /// Octets déjà lus par fichier des autres appareils (chemin relatif → taille).
     public var offsets: [String: Int]
 
     public init(device: String, deviceName: String, now: Millis, pendingCards: [CardEvent], pendingReviews: [Review],
-                offsets: [String: Int]) {
+                pendingTags: [TagEvent] = [], offsets: [String: Int]) {
         self.device = device
         self.deviceName = deviceName
         self.now = now
         self.pendingCards = pendingCards
         self.pendingReviews = pendingReviews
+        self.pendingTags = pendingTags
         self.offsets = offsets
     }
 }
@@ -53,6 +56,7 @@ public struct SyncOutput: Equatable, Sendable {
     /// Changements lus chez les autres appareils, à fusionner avec `Merge.apply`.
     public var incomingCards: [CardEvent] = []
     public var incomingReviews: [Review] = []
+    public var incomingTags: [TagEvent] = []
     /// Nouvelles tailles lues, à garder pour la synchro suivante.
     public var offsets: [String: Int] = [:]
     /// Lignes ou fichiers ignorés, à montrer dans l'écran de synchro.
@@ -103,6 +107,11 @@ public enum FolderSync {
             for e in input.pendingCards { data.append(try Journal.encode(CardLine(card: e.card, at: e.at))) }
             try folder.append(data, to: SyncFormat.path(device: input.device, file: SyncFormat.cardsFile))
         }
+        if !input.pendingTags.isEmpty {
+            var data = Data()
+            for e in input.pendingTags { data.append(try Journal.encode(TagLine(tag: e.tag, at: e.at))) }
+            try folder.append(data, to: SyncFormat.path(device: input.device, file: SyncFormat.tagsFile))
+        }
         let byMonth = Dictionary(grouping: input.pendingReviews) { SyncFormat.reviewsFile(for: $0.reviewedAt) }
         for (file, reviews) in byMonth.sorted(by: { $0.key < $1.key }) {
             var data = Data()
@@ -141,6 +150,11 @@ public enum FolderSync {
                     errors = read.errors
                     consumed = read.consumed
                     if !read.needsUpdate { out.incomingCards += read.items }
+                } else if kind == .tags {
+                    let read = Journal.readTags(rest, device: device, firstLine: firstLine)
+                    errors = read.errors
+                    consumed = read.consumed
+                    if !read.needsUpdate { out.incomingTags += read.items }
                 } else {
                     let read = Journal.readReviews(rest, firstLine: firstLine)
                     errors = read.errors

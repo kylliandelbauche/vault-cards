@@ -9,10 +9,17 @@ import VaultCardsCore
 /// (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). Keychain Services : SecItemCopyMatching, SecItemUpdate,
 /// SecItemAdd, SecItemDelete.
 enum APIKeyStore {
+    #if DEBUG
+    /// Les exemples n'approchent jamais la vraie clé.
+    private static let service = "io.github.kylliandelbauche.vaultcards.anthropic" + (DemoData.isActive ? ".demo" : "")
+    #else
+    private static let service = "io.github.kylliandelbauche.vaultcards.anthropic"
+    #endif
+
     private static var base: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "io.github.kylliandelbauche.vaultcards.anthropic",
+            kSecAttrService as String: service,
             kSecAttrAccount as String: "api-key",
             kSecUseDataProtectionKeychain as String: true,
         ]
@@ -62,6 +69,9 @@ final class AIKeySettings {
 
     func refresh() {
         hint = APIKeyStore.read().map(APIKey.hint)
+        #if DEBUG
+        if DemoData.showsKey { hint = "exemple" }
+        #endif
     }
 
     /// Vérifie le format puis la clé auprès d'Anthropic, et l'enregistre si elle n'est pas refusée.

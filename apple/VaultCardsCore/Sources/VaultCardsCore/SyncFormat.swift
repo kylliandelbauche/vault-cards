@@ -8,6 +8,8 @@ public enum SyncFormat {
     public static let devicesFolder = "devices"
     public static let deviceFile = "device.json"
     public static let cardsFile = "cards.jsonl"
+    /// Ajout compatible : une version de l'app qui ne le connaît pas ignore ce fichier.
+    public static let tagsFile = "tags.jsonl"
 
     /// `reviews-AAAA-MM.jsonl` : révisions notées ce mois-là (mois UTC de `reviewed_at`).
     public static func reviewsFile(for reviewedAt: Millis) -> String { "reviews-\(ISOTimestamp.month(reviewedAt)).jsonl" }
@@ -23,13 +25,14 @@ public enum SyncFormat {
     }
 
     public enum FileKind: Equatable, Sendable {
-        case device, cards, reviews(month: String)
+        case device, cards, tags, reviews(month: String)
     }
 
     /// Nature d'un fichier d'un dossier `devices/<id>/`, nil s'il ne suit pas le format (ex. copie de conflit) : ignoré.
     public static func kind(ofFile name: String) -> FileKind? {
         if name == deviceFile { return .device }
         if name == cardsFile { return .cards }
+        if name == tagsFile { return .tags }
         guard name.hasPrefix("reviews-"), name.hasSuffix(".jsonl"), name.count == "reviews-AAAA-MM.jsonl".count else { return nil }
         let month = String(name.dropFirst("reviews-".count).prefix(7))
         let c = Array(month.utf8)
@@ -212,7 +215,7 @@ public enum Journal {
                     read.errors.append(.unreadable(line: number, reason: "horodatage invalide"))
                     return
                 }
-                guard l.tags.count <= Tags.maxPerCard, l.tags.allSatisfy({ Tags.error($0) == nil }) else {
+                guard l.tags.allSatisfy({ Tags.error($0) == nil }) else {
                     read.errors.append(.unreadable(line: number, reason: "tags invalides"))
                     return
                 }
@@ -220,6 +223,31 @@ public enum Journal {
                                 deletedAt: deleted.value, createdAt: created.value, deck: l.deck, sourcePath: l.source_path,
                                 sourceTitle: l.source_title)
                 read.items.append(CardEvent(device: device, at: at, card: card))
+            }
+        }
+        read.consumed = consumed
+        return read
+    }
+
+    /// Lit les réglages de tags d'un `tags.jsonl` écrit par `device`.
+    public static func readTags(_ data: Data, device: String, firstLine: Int = 1) -> JournalRead<TagEvent> {
+        var read = JournalRead<TagEvent>()
+        let consumed = lines(data, firstLine: firstLine) { number, line in
+            switch decodeLine(TagLine.self, line, number: number) {
+            case .failure(let e): read.errors.append(e)
+            case .success(let l):
+                guard let at = ISOTimestamp.parse(l.at), let deleted = optionalTime(l.deleted_at) else {
+                    read.errors.append(.unreadable(line: number, reason: "horodatage invalide"))
+                    return
+                }
+                let name = Tags.normalize(l.name)
+                guard Tags.error(name) == nil, (l.icon ?? "").count <= TagStyle.iconMaxLength,
+                      l.color.count <= Tags.nameMaxLength else {
+                    read.errors.append(.unreadable(line: number, reason: "tag invalide"))
+                    return
+                }
+                let tag = TagStyle(name: name, icon: l.icon, color: l.color, deletedAt: deleted.value)
+                read.items.append(TagEvent(device: device, at: at, tag: tag))
             }
         }
         read.consumed = consumed

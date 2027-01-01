@@ -90,6 +90,49 @@ final class StoredReview {
     }
 }
 
+/// Icône et couleur d'un tag choisies par l'utilisateur. `key` : `Tags.key(name)`. Même suivi que `StoredCard`.
+@Model
+final class StoredTag {
+    @Attribute(.unique) var key: String
+    var name: String
+    var icon: String?
+    var color: String
+    var deletedAt: Date?
+    var updatedAt: Date
+    var updatedBy: String = ""
+    var journaled: Bool
+
+    init(_ tag: TagStyle, updatedAt: Date = .now) {
+        key = Tags.key(tag.name)
+        name = tag.name
+        icon = tag.icon
+        color = tag.color
+        deletedAt = tag.deletedAt.map { Date(millis: $0) }
+        self.updatedAt = updatedAt
+        journaled = false
+    }
+
+    func set(_ tag: TagStyle) {
+        name = tag.name
+        icon = tag.icon
+        color = tag.color
+        deletedAt = tag.deletedAt.map { Date(millis: $0) }
+    }
+
+    func touch() {
+        updatedAt = .now
+        updatedBy = ""
+        journaled = false
+    }
+
+    var style: TagStyle { TagStyle(name: name, icon: icon, color: color, deletedAt: deletedAt?.millis) }
+}
+
+/// Tables de la base locale. En ajouter une est une migration légère, faite par SwiftData à l'ouverture.
+enum LocalStore {
+    static let schema = Schema([StoredCard.self, StoredReview.self, StoredTag.self])
+}
+
 enum Device {
     /// Identifiant de l'appareil (UUID en minuscules), créé au premier lancement.
     static var id: String {
@@ -102,20 +145,18 @@ enum Device {
 }
 
 enum CardDraftError: LocalizedError, Equatable {
-    case emptyFront, emptyBack, noTag, tooManyTags, badTag(String)
+    case emptyFront, emptyBack, badTag(String)
 
     var errorDescription: String? {
         switch self {
         case .emptyFront: return "La question est vide."
         case .emptyBack: return "La réponse est vide."
-        case .noTag: return "Ajoute au moins un tag."
-        case .tooManyTags: return "\(Tags.maxPerCard) tags au plus."
         case .badTag(let message): return message.prefix(1).uppercased() + message.dropFirst() + "."
         }
     }
 }
 
-/// Tags d'une carte : normalisés, valides, sans doublon (casse ignorée), 1 à 5.
+/// Tags d'une carte : normalisés, valides, sans doublon (casse ignorée). Aucun n'est obligatoire.
 func validateTags(_ names: [String]) throws -> [String] {
     var seen = Set<String>()
     var tags: [String] = []
@@ -125,7 +166,5 @@ func validateTags(_ names: [String]) throws -> [String] {
         if let error = Tags.error(name) { throw CardDraftError.badTag(error) }
         if seen.insert(Tags.key(name)).inserted { tags.append(name) }
     }
-    if tags.isEmpty { throw CardDraftError.noTag }
-    if tags.count > Tags.maxPerCard { throw CardDraftError.tooManyTags }
     return tags
 }

@@ -29,7 +29,7 @@ public struct Card: Equatable, Sendable, Identifiable {
     public var status: CardStatus
     public var front: String
     public var back: String
-    /// Noms de tags libres, 0 à 5 (au moins 1 pour une carte manuelle), le 1er est le principal.
+    /// Noms de tags libres, sans minimum ni maximum. Le 1er est le principal.
     public var tags: [String]
     public var deletedAt: Millis?
     public var createdAt: Millis?

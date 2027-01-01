@@ -32,7 +32,7 @@ node tools/export/cli.ts "/chemin/du/dossier choisi"
 
 4. Vérifiez le résumé de l’export. Le total `cards` inclut les cartes supprimées et les brouillons.
    `reviews` compte les notes de l’historique. Dans **Synchro**, choisissez **Synchroniser maintenant**,
-   vérifiez la date de la synchronisation et l’absence de lignes ignorées. Dans **Mes cartes**, retrouvez
+   vérifiez la date de la synchronisation et l’absence de lignes ignorées. Dans **Cartes** (**Mes cartes** sur Mac), retrouvez
    quelques cartes connues et vérifiez les brouillons et les révisions attendues.
 5. Pour transférer aussi sur iPhone, choisissez le même dossier privé accessible depuis les deux appareils
    et synchronisez. Conservez la sauvegarde jusqu’à vérification sur chaque appareil.

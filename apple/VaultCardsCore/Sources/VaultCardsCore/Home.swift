@@ -1,7 +1,7 @@
 import Foundation
 
 /// Un tag avec son nombre de cartes vivantes et sa file du jour (quota de nouvelles global), comme `TagCount` de
-/// src/lib/home.ts. L'app native n'a pas de registre de tags : seuls les tags des cartes vivantes existent.
+/// src/lib/home.ts. Les tags viennent des cartes vivantes ; leur apparence est dans `TagStyle`.
 public struct TagCount: Equatable, Sendable {
     public var name: String
     public var total: Int

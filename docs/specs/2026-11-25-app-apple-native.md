@@ -62,6 +62,7 @@ VaultCards/
   format.json                                  {"format":"vault-cards","version":1}
   devices/<device>/device.json                 {"id":"<device>","name":"iPhone de Kyllian","created_at":"…"}
   devices/<device>/cards.jsonl                 journal des cartes écrites par cet appareil
+  devices/<device>/tags.jsonl                  icône et couleur des tags réglés sur cet appareil
   devices/<device>/reviews-<AAAA-MM>.jsonl     révisions notées par cet appareil ce mois-là
 ```
 
@@ -83,6 +84,22 @@ Instantané complet de la carte au moment `at` (création, modification, accepta
 Fusion : pour chaque `id`, la ligne au plus grand `(at, device)` l'emporte (dernière écriture gagnante, l'id de
 l'appareil départage une égalité). Exception : si au moins une ligne de la carte la marque `active`, le
 résultat fusionné n'est jamais `draft` (une carte acceptée ne redevient pas brouillon).
+
+### Ligne de tag (`tags.jsonl`)
+
+Réglage complet d'un tag au moment `at` :
+
+```json
+{"v":1,"name":"Vente en ligne","at":"2026-12-29T13:16:29.123Z","icon":"cart","color":"orange","deleted_at":null}
+```
+
+- `icon` : nom de SF Symbol, `emoji:🌍`, `text:BAC` (1 à 3 caractères), ou `null` (la première lettre du tag
+  s'affiche). `color` : `blue`, `pink`, `green`, `orange`, `purple`, `gray`, ou une couleur libre `#RRVVBB`. Une valeur
+  inconnue est gardée et remplacée à l'affichage.
+- Clé : le nom du tag, sans casse. Fusion : le plus grand `(at, device)` l'emporte.
+- Ajout compatible avec la v1 : une version de l'app qui ne connaît pas ce fichier l'ignore.
+- Les cartes ne changent pas : elles gardent leurs noms de tags. Un tag jamais réglé n'a pas de ligne ; sa couleur est
+  tirée de son nom, donc la même sur tous les appareils.
 
 ### Ligne de révision (`reviews-AAAA-MM.jsonl`)
 
@@ -136,22 +153,79 @@ révisions comptent, rien n'est perdu.
   écartée sur l'appareil.
 - Différence avec la PWA : pas de bucket ni de file d'attente, l'envoi est immédiat depuis l'appareil.
 
+## iPhone : direction « Strates » (mise à jour du 2026-12-31)
+
+Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier `Mac/` ; iPhone : `iPhone/`).
+
+- **Deux onglets**, « Réviser » et « Cartes ». « + », détaché de la barre, ouvre « Nouvelle carte ». Synchro et clé IA
+  sont dans la feuille Réglages, ouverte par la roue dentée ; un point rouge y signale un problème de synchro.
+- **Style** : le fond prend la couleur du tag principal, gris clair sans tag. Le contenu est posé en couches opaques,
+  chacune glissée sous la précédente. Le verre est réservé à la barre d'onglets et aux boutons flottants. Un défilement
+  s'efface du côté où il reste du contenu. Valeurs dans `Strata.swift`.
+- **Boutons** : jamais grisés. S'il manque quelque chose, le toucher affiche l'erreur dans une bulle au-dessus du
+  bouton et de ce qui y est collé (tags, note sur l'IA), sans rien décaler ni cacher. Une réussite s'affiche en bas, au-dessus des boutons, avec sa suite : « Annuler » ou
+  « Créer une autre ».
+
+### Réviser
+
+- La question reste en place, 8 lignes au plus, puis son texte défile. La réponse est un seul bloc : tirer vers le bas ou
+  toucher l'ouvre, glisser vers le haut la fait défiler sous la question puis la replie. Règles dans
+  `AnswerSlide.swift`.
+- Noter : trois boutons, ou un glissement à gauche « À revoir », à droite « Très bien », réponse ouverte.
+  La carte part dans ce sens ; le bouton « Moyen » la fait partir vers le haut. Elle passe
+  derrière les boutons. La suivante apparaît d'un seul bloc.
+- « 3 sur 23 » compte les cartes sorties de la file. Une carte notée « À revoir » y reste et n'avance pas ce compte.
+- ↶ annule la dernière note, jusqu'à la note suivante ou à la sortie de l'écran, bilan compris. Pendant ce temps, la
+  note n'est pas écrite dans le journal, qui est en ajout seul. La carte revient réponse ouverte.
+- Toucher un tag de la carte : « Réviser ce tag » ou « Voir ses cartes ». Une carte sans tag propose d'en ajouter un.
+- « Réviser par tag » : un ou plusieurs tags, et « Sans tag ». Une carte qui en a plusieurs n'est révisée qu'une fois.
+
+### Cartes et tags
+
+- Une bande par tag, celles à réviser d'abord. Un seul titre, « À réviser », reste au-dessus des nombres. « Sans tag » est en tête quand de telles cartes existent. La recherche
+  trouve les tags et les cartes.
+- Pendant le défilement, la bande sous le doigt et les suivantes descendent de 16 points (« Tiroir »), puis reviennent au
+  lever du doigt. Animations réduites : seule l'ombre change.
+- Un tag ouvert range ses cartes en quatre tiroirs : Maintenant, D'ici 7 jours, Plus tard, Nouvelles. Un seul est ouvert.
+- Tag : nom de 40 caractères au plus, 6 couleurs et les couleurs libres, puis icône, emoji ou texte de 1 à 3 caractères.
+- Fermer « Modifier le tag » avec un changement non enregistré demande confirmation, par ✕ ou en glissant la feuille.
+- « Tags de la carte » : les tags choisis restent sur une ligne fixe sous la recherche. La liste va de A à Z et ne bouge
+  pas quand on coche.
+- Fusionner et supprimer demandent toujours confirmation et s'annulent. Les cartes d'un tag supprimé peuvent recevoir un
+  ou plusieurs autres tags, ou aucun.
+- Une carte peut n'avoir aucun tag ; il n'y a pas de maximum (5 pour les cartes proposées par l'IA). Le premier est le
+  principal. Plusieurs tags cochés d'un coup sur une carte sans tag se rangent de A à Z. Toucher un tag déjà ajouté le
+  rend principal.
+
+### Créer à la main
+
+- Le champ actif grandit (question 5 lignes, réponse 6 ; clavier fermé, 7 et 9), puis défile. L'autre se réduit à une ligne.
+- ✓, en haut à droite, ferme le clavier sans rien enregistrer.
+- « + » touché dans un tag ouvert met ce tag, puis ramène à ce tag. Ailleurs, la carte commence sans tag. « Créer une
+  autre » reprend les tags de la carte précédente. Un tag se crée depuis une carte.
+- Un formulaire ne montre que les tags de la carte. Sans tag, il montre seulement « Ajouter un tag ». « + » ouvre la liste.
+- Sans aucun tag dans l'app, trois idées sont proposées dans la liste. Elles ne sont créées que si on les touche.
+
+### À trier
+
+Les cartes proposées par l'IA, une par une. Jeter, Modifier ou Garder, avec les mêmes gestes.
+
 ## Tags et clavier (après la v1)
 
-- Accueil, « Mes tags » : les tags des cartes vivantes (pas de registre de tags dans l'app native), triés par nombre
+- Accueil, « Mes tags » : les tags des cartes vivantes, triés par nombre
   de cartes puis A–Z en français, avec la file du jour de chacun (règles de `src/lib/home.ts`). Un tap lance la
   session du jour du tag ; si elle est vide, une révision libre du tag (notes `free`), comme « Réviser à nouveau ».
-- Révision au clavier (Mac, iPad) : espace pour la réponse, 1 Je ne sais pas, 2 Moyen, 3 Très bien, comme la PWA.
+- Révision au clavier (Mac, iPad) : espace pour la réponse, 1 À revoir, 2 Moyen, 3 Très bien, comme la PWA.
 
 ## Révision : carte, menu et bilan (parité PWA)
 
-- Notes : « Je ne sais pas », « Moyen », « Très bien » (libellés de `RatingBar.tsx`).
+- Notes : « À revoir », « Moyen », « Très bien ».
 - En haut de la carte : titre de la source (sinon nom de fichier humanisé, sinon « Carte perso » ; jamais le chemin),
   puis les tags sans doublon (casse ignorée), comme `CardView.tsx`.
 - Menu ⋯ : « Modifier » (même formulaire que « Mes cartes ») et « Supprimer » (confirmation, suppression douce ; la
   carte sort de la file, son historique reste).
 - Bilan : nombre de chaque note (rien si aucune note), prochaine échéance, « Réviser à nouveau » (révision libre du
-  même périmètre : tout, le tag ou la liste choisie) et « Retour à l'accueil ».
+  même périmètre : tout, le tag ou la liste choisie) et « Terminer ».
 
 ## Mes cartes : recherche et documents (parité PWA)
 
@@ -167,7 +241,7 @@ révisions comptent, rien n'est perdu.
   jour non vide, avec son nombre) puis « À jour », triés comme sur l'accueil ; sous-titre « N cartes à revoir » ou
   « Tout est à jour ». Un tap lance la session du tag.
 - Modifier une carte : « Ajouter des tags » remplace la saisie par virgules. Recherche, tags de la carte (× retire),
-  liste A–Z avec le nombre de cartes ; « Créer « … » » crée et ajoute en tête ; 5 tags au plus. Rien n'est enregistré
+  liste A–Z avec le nombre de cartes ; « Créer « … » » crée et ajoute en tête ; aucun tag n'est obligatoire. Rien n'est enregistré
   avant « Enregistrer » dans le formulaire ; annuler avec des changements demande confirmation.
 
 ## Accueil : bloc du jour (parité PWA)
@@ -176,6 +250,24 @@ révisions comptent, rien n'est perdu.
   la prochaine échéance (ou « Tout est à jour. »).
 - Trois compteurs : À revoir (vues et dues), Nouvelles (quota du jour), Maîtrisées (état Review et stabilité ≥ 21 jours,
   `MASTERED_STABILITY_DAYS`). Puis « Commencer à étudier », ou « Réviser à nouveau » quand la file est vide.
+
+## Règles d'interface
+
+Composants SwiftUI natifs, d'après les [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/).
+Les valeurs communes sont dans `Design.swift`.
+
+- Espacements : 4, 8, 12, 16, 24, 32. Rayon intérieur = rayon extérieur moins la marge. Contenu dans une colonne
+  bordée et centrée sur Mac.
+- Une seule action principale colorée par écran.
+- Champ : titre visible, cadre, puis aide ou erreur juste en dessous. Le texte grisé donne un exemple, il ne remplace
+  pas le titre. Chaque champ a un libellé VoiceOver.
+- Validation : un bouton d'action n'est jamais grisé, l'erreur apparaît quand on le touche (iPhone). Sur Mac, en pause,
+  « Enregistrer » reste pour l'instant inactif tant qu'il manque quelque chose, et une phrase dit quoi.
+- Erreur d'une action : bandeau près du bouton, affiché tant qu'il est utile. Jamais dans une notification brève.
+- Réussite : notification brève, en bas sur iPhone, en haut sur Mac. Après une suppression, elle propose « Annuler ».
+- Alerte bloquante : seulement si des données peuvent être perdues.
+- Envoi à l'IA : annoncé sous le bouton « Créer les brouillons », sans alerte supplémentaire.
+- Les écrans doivent rester lisibles en mode sombre et en très grand texte.
 
 ## Sécurité et confidentialité
 
