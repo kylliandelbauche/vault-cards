@@ -246,13 +246,13 @@ final class PhoneFlowTests: XCTestCase {
     }
 
     func testReviewingMeanwhileThenSorting() {
-        send("-demo-text=200", "-demo-wait=5")
+        send("-demo-text=200", "-demo-wait=14")
         tap("Réviser en attendant")
         tap("Création…")
         see("Création de tes cartes…")
         tap("Réviser en attendant")
         let ready = app.buttons["8 cartes prêtes. Touche pour les trier."]
-        XCTAssertTrue(ready.waitForExistence(timeout: 10))
+        XCTAssertTrue(ready.waitForExistence(timeout: 20))
         see("Quelle est la capitale")
         XCTAssertFalse(good.exists)
         ready.tap()

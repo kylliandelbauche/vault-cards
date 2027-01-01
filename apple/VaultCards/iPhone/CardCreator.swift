@@ -258,12 +258,15 @@ final class CardCreator: NSObject {
 }
 
 extension CardCreator: UNUserNotificationCenterDelegate {
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Pas la version `async` : elle répond à iOS hors du fil principal, et l'app plante.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler done: @escaping () -> Void) {
         let form = response.notification.request.content.userInfo["form"] as? Bool ?? false
-        await MainActor.run {
+        MainActor.assumeIsolated {
             news = nil
             destination = form ? .form : .sort
         }
+        done()
     }
 }
 #endif
