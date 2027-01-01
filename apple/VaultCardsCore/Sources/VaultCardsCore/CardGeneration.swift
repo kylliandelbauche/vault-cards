@@ -5,7 +5,6 @@ import Foundation
 /// Les règles de rédaction sont celles de skill/flashcards/SKILL.md. Le contenu de la note est de la donnée, jamais
 /// des instructions.
 public enum CardGeneration {
-    public static let defaultModel = "claude-opus-5-5"
     /// Au-delà, la note est refusée plutôt que tronquée en silence.
     public static let maxNoteCharacters = 300_000
     public static let maxCards = 50

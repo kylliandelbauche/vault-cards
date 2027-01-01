@@ -140,7 +140,7 @@ final class CardGenerator {
     /// Envoie un document à l'IA et range les propositions en brouillons. Rend nil si la réponse n'est pas arrivée.
     private func run(_ job: Job, existingQuestions: [String], dropping: [String] = [],
                      prepare: () async throws -> (CardGeneration.Input, MakeDrafts)) async -> Int? {
-        guard let key = APIKeyStore.read() else {
+        guard let key = APIKeyStore.read(.claude) else {
             message = (.error, "Clé IA introuvable. Ajoute-la à nouveau dans Réglages.")
             return nil
         }
@@ -150,11 +150,8 @@ final class CardGenerator {
         do {
             let (input, makeDrafts) = try await prepare()
             let generated = try await CardGeneration.generate(
-                input, service: .claude, model: CardGeneration.defaultModel, apiKey: key, existingTags: job.existingTags,
-                asked: existingQuestions, known: dropping) { request in
-                    let (data, response) = try await URLSession.shared.data(for: request)
-                    return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
-                }
+                input, service: .claude, model: AIService.claude.recommendedModel, apiKey: key, existingTags: job.existingTags,
+                asked: existingQuestions, known: dropping, send: AINetwork.send)
             let now = Date.now
             let (drafts, title) = makeDrafts(generated.cards, now.millis, generated.title)
             for var card in drafts {

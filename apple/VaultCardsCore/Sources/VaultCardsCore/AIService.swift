@@ -36,16 +36,20 @@ public enum AIService: String, CaseIterable, Codable, Sendable {
         var r = URLRequest(url: endpoint, timeoutInterval: 300)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "content-type")
-        if self == .claude {
-            r.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-            r.setValue(Self.claudeVersion, forHTTPHeaderField: "anthropic-version")
-            if Self.claudeHasFallback(model) { r.setValue(Self.claudeFallbackBeta, forHTTPHeaderField: "anthropic-beta") }
-        } else {
-            r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization")
-        }
+        authorize(&r, apiKey)
+        if self == .claude, Self.claudeHasFallback(model) { r.setValue(Self.claudeFallbackBeta, forHTTPHeaderField: "anthropic-beta") }
         r.httpBody = try JSONSerialization.data(withJSONObject: body(model: model, system: system, parts: parts, schema: schema),
                                                 options: [.sortedKeys])
         return r
+    }
+
+    func authorize(_ r: inout URLRequest, _ apiKey: String) {
+        if self == .claude {
+            r.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+            r.setValue(Self.claudeVersion, forHTTPHeaderField: "anthropic-version")
+        } else {
+            r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "authorization")
+        }
     }
 
     private func body(model: String, system: String, parts: [Part], schema: [String: Any]) -> [String: Any] {
@@ -162,6 +166,10 @@ public enum AIService: String, CaseIterable, Codable, Sendable {
         let texts = (message?["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
             .compactMap { $0["text"] as? String }
         return texts.isEmpty ? nil : texts.joined()
+    }
+
+    func failure(status: Int, body: Data) -> AIFailure {
+        failure(status: status, (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:])
     }
 
     /// Message à montrer pour une erreur du service, d'après son statut et ses codes stables (jamais son texte).

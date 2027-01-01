@@ -201,18 +201,25 @@ struct InkButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: Space.s) {
-                if busy { ProgressView().tint(Strata.onInk) }
-                Text(title).font(.headline).multilineTextAlignment(.center)
-            }
-            .foregroundStyle(Strata.onInk)
-            .padding(.horizontal, Space.l)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(Strata.ink, in: Capsule())
-            .contentShape(Capsule())
+        Button(action: action) { InkLabel(title: title, busy: busy) }.buttonStyle(PressStyle())
+    }
+}
+
+/// Aspect du bouton principal, aussi pour un lien vers une autre page.
+struct InkLabel: View {
+    let title: String
+    var busy = false
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            if busy { ProgressView().tint(Strata.onInk) }
+            Text(title).font(.headline).multilineTextAlignment(.center)
         }
-        .buttonStyle(PressStyle())
+        .foregroundStyle(Strata.onInk)
+        .padding(.horizontal, Space.l)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(Strata.ink, in: Capsule())
+        .contentShape(Capsule())
     }
 }
 
@@ -315,7 +322,7 @@ struct ErrorBubble: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let text {
-                Label(text, systemImage: "exclamationmark.circle").font(.footnote.weight(.semibold))
+                Label(text, systemImage: "exclamationmark.circle").font(.subheadline.weight(.semibold))
                     .foregroundStyle(Strata.error)
                     .padding(.horizontal, Space.l).frame(minHeight: 44)
                     .raised(Capsule())

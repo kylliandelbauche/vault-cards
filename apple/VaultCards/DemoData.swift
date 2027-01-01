@@ -4,8 +4,9 @@ import SwiftData
 import VaultCardsCore
 
 /// Exemples fictifs pour les tests d'interface et les captures : lancer l'app avec `-demo` (cartes) ou `-demo-empty`
-/// (premier lancement). `-demo-key` montre « Générer » comme si une clé était enregistrée. La base reste en mémoire,
-/// sans dossier de synchro ni vraie clé. `-demo-many` ajoute beaucoup de cartes et de tags, avec des noms et textes longs.
+/// (premier lancement). La base reste en mémoire, sans dossier de synchro ni vraie clé, et rien ne part sur le réseau :
+/// les services répondent avec `DemoAI`. `-demo-key` : clés GPT et Claude fictives. `-demo-apple=ready|disabled|loading|
+/// unavailable|incompatible` : état de l'IA d'Apple. `-demo-many` ajoute beaucoup de cartes et de tags, avec des noms et textes longs.
 enum DemoData {
     static let isEmpty = CommandLine.arguments.contains("-demo-empty")
     static let showsKey = isActive && CommandLine.arguments.contains("-demo-key")
@@ -13,11 +14,16 @@ enum DemoData {
     static let isActive = isEmpty || isMany || CommandLine.arguments.contains("-demo")
 
     /// Réglages à part : le dossier de synchro de l'utilisateur n'est jamais ouvert.
-    static func defaults() -> UserDefaults {
+    static let defaults: UserDefaults = {
         let name = "vaultcards.demo"
         let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
+        if !CommandLine.arguments.contains("-demo-keep") { defaults.removePersistentDomain(forName: name) }
         return defaults
+    }()
+
+    /// Valeur d'un argument « -nom=valeur ».
+    static func option(_ name: String) -> String? {
+        CommandLine.arguments.first { $0.hasPrefix("-\(name)=") }.map { String($0.dropFirst(name.count + 2)) }
     }
 
     @MainActor static func fill(_ context: ModelContext) {

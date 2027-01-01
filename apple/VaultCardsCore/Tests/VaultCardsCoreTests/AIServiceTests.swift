@@ -106,7 +106,7 @@ final class AIServiceTests: XCTestCase {
             return (body["fallbacks"] != nil, (body["output_config"] as? [String: Any])?["effort"] != nil,
                     r.value(forHTTPHeaderField: "anthropic-beta") != nil)
         }
-        XCTAssertTrue(try options(CardGeneration.defaultModel) == (true, true, true))
+        XCTAssertTrue(try options(AIService.claude.recommendedModel) == (true, true, true))
         XCTAssertTrue(try options("claude-haiku-5-5") == (false, true, false))
         XCTAssertTrue(try options("claude-haiku-4-5") == (false, false, false))
     }

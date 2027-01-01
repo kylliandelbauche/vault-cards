@@ -3,40 +3,49 @@ import XCTest
 
 final class APIKeyTests: XCTestCase {
     func testNormalizedTrimsPastedKey() throws {
-        XCTAssertEqual(try APIKey.normalized("  sk-ant-api03-abcd1234\n"), "sk-ant-api03-abcd1234")
+        XCTAssertEqual(try APIKey.normalized("  sk-ant-api03-abcd1234\n", for: .claude), "sk-ant-api03-abcd1234")
+        XCTAssertEqual(try APIKey.normalized("sk-proj-abcd", for: .openAI), "sk-proj-abcd")
+        XCTAssertEqual(try APIKey.normalized("abcdEFGH", for: .mistral), "abcdEFGH")
+        XCTAssertEqual(try APIKey.normalized("sk-or-v1-abcd", for: .openRouter), "sk-or-v1-abcd")
     }
 
+    /// Une clé collée au mauvais endroit ne part jamais vers un autre service.
     func testNormalizedRefusesBadKeys() {
-        let cases: [(String, APIKey.Invalid)] = [
-            (" \n", .empty),
-            ("sk-ant-api03 abcd", .spaces),
-            ("sk-proj-abcd", .notAnthropic),
-            ("sk-ant-" + String(repeating: "a", count: 600), .tooLong),
+        let cases: [(String, AIService, APIKey.Invalid)] = [
+            (" \n", .openAI, .empty),
+            ("sk-ant-api03 abcd", .claude, .spaces),
+            ("sk-proj-abcd", .claude, .wrongService(.claude)),
+            ("sk-ant-abcd", .openAI, .wrongService(.openAI)),
+            ("sk-or-v1-abcd", .mistral, .wrongService(.mistral)),
+            ("sk-ant-" + String(repeating: "a", count: 600), .claude, .tooLong),
         ]
-        for (input, expected) in cases {
-            XCTAssertThrowsError(try APIKey.normalized(input)) { XCTAssertEqual($0 as? APIKey.Invalid, expected) }
+        for (input, service, expected) in cases {
+            XCTAssertThrowsError(try APIKey.normalized(input, for: service)) { XCTAssertEqual($0 as? APIKey.Invalid, expected) }
         }
     }
 
-    func testHintShowsOnlyTheLastFourCharacters() {
+    func testAKeyIsNeverShownWhole() {
         XCTAssertEqual(APIKey.hint("sk-ant-api03-secretWXYZ"), "…WXYZ")
-    }
-
-    func testCheckRequestReadsModelsWithTheKey() {
-        let r = APIKey.checkRequest(apiKey: "sk-ant-x")
-        XCTAssertEqual(r.httpMethod, "GET")
-        XCTAssertEqual(r.url?.host, "api.anthropic.com")
-        XCTAssertEqual(r.url?.path, "/v1/models")
-        XCTAssertEqual(r.value(forHTTPHeaderField: "x-api-key"), "sk-ant-x")
-        XCTAssertEqual(r.value(forHTTPHeaderField: "anthropic-version"), AIService.claudeVersion)
-        XCTAssertNil(r.httpBody)
+        XCTAssertEqual(APIKey.masked("sk-proj-secretx7Qa\n"), "sk-••••••••••••x7Qa")
+        XCTAssertEqual(APIKey.masked("secretsecretWXYZ"), "••••••••••••WXYZ")
+        XCTAssertEqual(APIKey.masked("court"), "••••••••••••")
     }
 
     func testCheckStatus() {
-        XCTAssertEqual(APIKey.check(status: 200), .valid)
-        XCTAssertEqual(APIKey.check(status: 401), .refused)
-        XCTAssertEqual(APIKey.check(status: 403), .refused)
-        XCTAssertEqual(APIKey.check(status: 529), .unverified)
-        XCTAssertEqual(APIKey.check(status: 0), .unverified)
+        for service in AIService.allCases {
+            XCTAssertEqual(APIKey.check(service, status: 200), .valid)
+            XCTAssertEqual(APIKey.check(service, status: 401), .refused)
+            XCTAssertEqual(APIKey.check(service, status: 529), .unverified)
+            XCTAssertEqual(APIKey.check(service, status: 0), .unverified)
+        }
+        XCTAssertEqual(APIKey.check(.claude, status: 403), .refused)
+        XCTAssertEqual(APIKey.check(.openAI, status: 403), .unverified)
+    }
+
+    func testOldIPhones() {
+        for old in ["iPhone11,8", "iPhone14,7", "iPhone15,5"] { XCTAssertTrue(AppleDevice.isTooOld(old), old) }
+        for good in ["iPhone16,1", "iPhone16,2", "iPhone17,3", "iPhone19,1", "iPad14,1", "arm64"] { XCTAssertFalse(AppleDevice.isTooOld(good), good) }
+        XCTAssertEqual(AppleDevice.name("iPhone15,5"), "iPhone 15 Plus")
+        XCTAssertNil(AppleDevice.name("iPhone99,1"))
     }
 }

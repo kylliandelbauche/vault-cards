@@ -15,7 +15,7 @@ struct ComposerSheet: View {
 
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
-    @Environment(AIKeySettings.self) private var aiKey
+    @Environment(AISettings.self) private var aiKey
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tagBook) private var book
     @AppStorage("composerUsesAI") private var usesAI = false
@@ -53,7 +53,7 @@ struct ComposerSheet: View {
             }
             if !usesAI {
                 CardFields(front: $front, back: $back, focus: $focus, error: $error, strata: strata)
-            } else if aiKey.hasKey {
+            } else if aiKey.hints[.claude] != nil {
                 ai
             } else {
                 keyNeeded
@@ -66,7 +66,7 @@ struct ComposerSheet: View {
                     InkButton(title: focus == .front ? "Suivant" : "Ajouter la carte", action: focus == .front ? next : add)
                 }
                 .modifier(ErrorBubble(text: failure ?? error.map(CardForm.message)))
-            } else if aiKey.hasKey {
+            } else if aiKey.hints[.claude] != nil {
                 VStack(spacing: Space.m) {
                     Text(footnote).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     InkButton(title: gen.working ? "Création en cours…" : "Créer les cartes", busy: gen.working, action: generate)
@@ -79,7 +79,7 @@ struct ComposerSheet: View {
         .onChange(of: gen.ready) { nothingToSend = false }
         .interactiveDismissDisabled(changed)
         .modifier(AbandonAlert(isPresented: $confirmingCancel) { dismiss() })
-        .sheet(isPresented: $showingSettings) { SettingsSheet() }
+        .sheet(isPresented: $showingSettings) { SettingsSheet(root: .ai) }
         .fileImporter(isPresented: $importing, allowedContentTypes: DocumentReader.noteTypes) { result in
             guard case .success(let url) = result else { return }
             gen.source = .file

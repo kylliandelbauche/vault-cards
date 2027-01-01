@@ -23,11 +23,12 @@ struct VaultCardsApp: App {
         }
     }()
     #if DEBUG
-    @State private var sync = SyncService(defaults: DemoData.isActive ? DemoData.defaults() : .standard)
+    @State private var sync = SyncService(defaults: DemoData.isActive ? DemoData.defaults : .standard)
+    @State private var aiKey = AISettings(defaults: DemoData.isActive ? DemoData.defaults : .standard)
     #else
     @State private var sync = SyncService()
+    @State private var aiKey = AISettings()
     #endif
-    @State private var aiKey = AIKeySettings()
     @State private var notices = Notices()
 
     var body: some Scene {

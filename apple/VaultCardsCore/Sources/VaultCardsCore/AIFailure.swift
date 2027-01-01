@@ -75,7 +75,7 @@ public enum AIFailure: String, LocalizedError, Equatable, CaseIterable, Sendable
     public var errorDescription: String? { "\(message.title). \(message.detail)" }
 
     /// Erreur du réseau, avant toute réponse du service.
-    init(_ error: URLError) {
+    public init(_ error: URLError) {
         self = error.code == .timedOut ? .busy : .offline
     }
 }
