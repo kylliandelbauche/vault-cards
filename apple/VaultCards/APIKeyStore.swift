@@ -26,7 +26,7 @@ enum APIKeyStore {
 
     static func read(_ service: AIService) -> String? {
         #if DEBUG
-        if DemoData.isActive { return demo[service] }
+        if DemoData.recorded { return demo[service] }
         #endif
         var query = base(service)
         query[kSecReturnData as String] = true
@@ -39,7 +39,7 @@ enum APIKeyStore {
     /// Remplace la clé si elle existe, l'ajoute sinon. Rend le statut du Keychain.
     static func save(_ key: String, for service: AIService) -> OSStatus {
         #if DEBUG
-        if DemoData.isActive {
+        if DemoData.recorded {
             demo[service] = key
             return errSecSuccess
         }
@@ -60,7 +60,7 @@ enum APIKeyStore {
 
     static func delete(_ service: AIService) {
         #if DEBUG
-        if DemoData.isActive {
+        if DemoData.recorded {
             demo[service] = nil
             return
         }

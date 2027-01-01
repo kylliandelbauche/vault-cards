@@ -135,7 +135,7 @@ enum AINetwork {
 
     static func send(_ request: URLRequest) async throws -> (status: Int, body: Data) {
         #if DEBUG
-        if DemoData.isActive { return try await DemoAI.reply(to: request) }
+        if DemoData.recorded { return try await DemoAI.reply(to: request) }
         #endif
         let (data, response) = try await session.data(for: request)
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)

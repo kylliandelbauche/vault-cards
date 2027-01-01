@@ -6,13 +6,16 @@ import VaultCardsCore
 
 /// Exemples fictifs pour les tests d'interface et les captures : lancer l'app avec `-demo` (cartes) ou `-demo-empty`
 /// (premier lancement). La base reste en mémoire, sans dossier de synchro ni vraie clé, et rien ne part sur le réseau :
-/// les services répondent avec `DemoAI`. `-demo-key` : clés GPT et Claude fictives. `-demo-apple=ready|disabled|loading|
+/// les services répondent avec `DemoAI`, sauf avec `-demo-live`. `-demo-key` : clés GPT et Claude fictives. `-demo-apple=ready|disabled|loading|
 /// unavailable|incompatible` : état de l'IA d'Apple. `-demo-many` ajoute beaucoup de cartes et de tags, avec des noms et textes longs.
 enum DemoData {
     static let isEmpty = CommandLine.arguments.contains("-demo-empty")
     static let showsKey = isActive && CommandLine.arguments.contains("-demo-key")
     static let isMany = CommandLine.arguments.contains("-demo-many")
     static let isActive = isEmpty || isMany || CommandLine.arguments.contains("-demo")
+
+    /// `-demo-live` : cartes fictives, mais vraie clé (Keychain) et vrai service. Pour essayer une IA sans toucher aux vraies cartes.
+    static let recorded = isActive && !CommandLine.arguments.contains("-demo-live")
 
     static let keeps = CommandLine.arguments.contains("-demo-keep")
 
