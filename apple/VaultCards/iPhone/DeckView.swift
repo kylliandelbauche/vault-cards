@@ -13,6 +13,8 @@ struct DeckView: View {
     let deck: Deck
     /// Ouvert par-dessus une révision : ✕ y revient. nil : le bouton retour suffit.
     var close: (() -> Void)?
+    /// Ouvert depuis sa bande : les tiroirs montent l'un après l'autre.
+    var rises = false
     /// Le tag a changé de nom ou n'existe plus : page à montrer à la place, nil pour revenir à la liste.
     let show: (Deck?) -> Void
     let review: (ReviewScope) -> Void
@@ -25,6 +27,12 @@ struct DeckView: View {
     @Query private var cards: [StoredCard]
     @Query private var reviews: [StoredReview]
     @State private var open: Drawer?
+    @State private var arrived = false
+    /// Dernier tiroir touché : les autres bougent d'autant plus tard qu'ils en sont loin.
+    @State private var touched = Drawer.now
+    /// Tiroir qui vient de s'ouvrir : ses premières cartes montent l'une après l'autre.
+    @State private var arriving: Drawer?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var searching = false
     @State private var query = ""
     @State private var editing: TagStyle?
@@ -67,6 +75,7 @@ struct DeckView: View {
         .padding(.horizontal, Strata.gutter).padding(.bottom, Space.s)
         .column()
         .background(strata.page.ignoresSafeArea())
+        .onAppear { arrived = true }
         .navigationTitle(style.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(searching ? .hidden : .automatic, for: .navigationBar)
@@ -139,8 +148,15 @@ struct DeckView: View {
     @ViewBuilder private func sections(_ content: [Drawer: [Card]], _ stored: [String: StoredCard], _ strata: Strata) -> some View {
         let stack = StrataStack {
             ForEach(Array(Drawer.allCases.enumerated()), id: \.element) { index, drawer in
+                let far = abs(index - (Drawer.allCases.firstIndex(of: touched) ?? 0))
                 section(drawer, (content[drawer] ?? []).compactMap { stored[$0.id] })
+                    // Pendant l'ouverture, les cartes voyagent avec leur titre et ne dépassent pas de leur tiroir.
+                    .geometryGroup()
+                    .clipped()
                     .stratum(index, fill: index == 0 ? Strata.top : strata.layer(index - 1))
+                    .animation(reduceMotion ? nil : .spring(duration: 0.42 + 0.06 * Double(far), bounce: 0.25), value: open)
+                    .offset(y: arrived || !rises || reduceMotion ? 0 : 40 + 46 * CGFloat(index))
+                    .animation(.spring(duration: 0.38 + 0.09 * Double(index), bounce: 0.24), value: arrived)
             }
         }
         // Très grand texte : toute la page défile, le tiroir ouvert montre toutes ses cartes.
@@ -155,7 +171,7 @@ struct DeckView: View {
         let isOpen = open == drawer && !cards.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.smooth(duration: 0.35)) { open = isOpen ? nil : drawer }
+                toggle(drawer, isOpen)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: Space.m) {
@@ -177,11 +193,23 @@ struct DeckView: View {
             .accessibilityValue(isOpen ? "Ouvert" : "")
             if isOpen {
                 if typeSize.isAccessibilitySize {
-                    LazyVStack(spacing: 0) { CardRows(cards: cards) }.padding(.bottom, Space.s)
+                    LazyVStack(spacing: 0) { CardRows(cards: cards, arriving: arriving == drawer) }.padding(.bottom, Space.s)
                 } else {
-                    FittedScroll { LazyVStack(spacing: 0) { CardRows(cards: cards) } }.padding(.bottom, Space.s)
+                    FittedScroll(guess: 65 * CGFloat(cards.count)) { LazyVStack(spacing: 0) { CardRows(cards: cards, arriving: arriving == drawer) } }.padding(.bottom, Space.s)
                 }
             }
+        }
+    }
+
+    private func toggle(_ drawer: Drawer, _ isOpen: Bool) {
+        touched = drawer
+        arriving = isOpen || reduceMotion ? nil : drawer
+        open = isOpen ? nil : drawer
+        guard arriving != nil else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            // Une carte qui arrive plus tard, en faisant défiler, est déjà en place.
+            if arriving == drawer { arriving = nil }
         }
     }
 
@@ -217,13 +245,20 @@ private extension Drawer {
 /// Défilement qui prend la hauteur de son contenu, sans dépasser la place disponible.
 struct FittedScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
-    @State private var height: CGFloat = 0
+    @State private var height: CGFloat
+
+    /// `guess` : hauteur probable, pour s'ouvrir d'un seul mouvement avant d'avoir mesuré le contenu.
+    init(guess: CGFloat = 0, @ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+        _height = State(initialValue: guess)
+    }
 
     var body: some View {
         ScrollView(content: content)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { height = $1 }
             .faded()
             .frame(maxHeight: max(height, 1))
+            .animation(.spring(duration: 0.42, bounce: 0.25), value: height)
     }
 }
 #endif

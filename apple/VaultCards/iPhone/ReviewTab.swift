@@ -19,6 +19,7 @@ struct ReviewTab: View {
     @Environment(Notices.self) private var notices
     @Environment(\.tagBook) private var book
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var cards: [StoredCard]
     @Query private var reviews: [StoredReview]
 
@@ -28,6 +29,9 @@ struct ReviewTab: View {
     @State private var finished = 0
     /// Carte rendue par « Annuler » : elle revient avec sa réponse ouverte.
     @State private var reopened: String?
+    @State private var hand = Hand()
+    /// Cartes notées qui finissent de sortir de l'écran.
+    @State private var gone: [SessionItem] = []
     @State private var tally = SessionTally()
     /// Cartes notées « À revoir » dans cette session : elles restent en file avant leur échéance.
     @State private var lapsed: Set<String> = []
@@ -69,34 +73,18 @@ struct ReviewTab: View {
             VStack(spacing: Space.l) {
                 // Au-dessus : une carte notée passe derrière les boutons.
                 header.zIndex(1)
-                if let item = queue.first {
-                    ReviewCard(item: item, opened: reopened == item.card.id) {
-                        scope = ReviewScope(tags: [$0])
-                    } browse: {
-                        viewing = .tag($0)
-                    } addTag: {
-                        tagging = stored(item.card.id)
-                    } edit: {
-                        editing = stored(item.card.id)
-                    } delete: {
-                        confirmingDelete = true
-                    } rate: {
-                        record(item, $0)
-                    }
-                    .id("\(item.card.id)-\(item.state.reps)")
-                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
-                } else if started {
-                    if hasCards {
-                        ReviewEnd(scope: scope, tally: tally, next: next, others: others) {
-                            var again = ReviewScope(tags: scope.tags, untagged: scope.untagged)
-                            again.free = true
-                            scope = again
-                        } choose: {
-                            choosingTags = true
+                ZStack {
+                    if queue.isEmpty, started { ending }
+                    VStack(spacing: Space.m) {
+                        ZStack {
+                            ForEach(pile, id: \.key) { card(key: $0.key, $0.item, $0.role) }
                         }
-                    } else {
-                        Welcome(create: create, restore: sync.folderName == nil ? { showingSettings = true } : nil)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .bottom) { if !queue.isEmpty { BottomMessages() } }
+                        // Au-dessus aussi : une carte notée passe derrière ces boutons.
+                        if let item = queue.first { RatingBar(item: item, hand: hand).zIndex(1) } else { Color.clear.frame(height: 70) }
                     }
+                    .allowsHitTesting(!queue.isEmpty)
                 }
             }
         }
@@ -145,6 +133,55 @@ struct ReviewTab: View {
             }
         } message: {
             Text("Son historique de révision est gardé.")
+        }
+    }
+
+    // MARK: Cartes
+
+    private struct Placed {
+        let item: SessionItem
+        let role: CardRole
+        var key: String { ReviewTab.key(item) }
+    }
+
+    private static func key(_ item: SessionItem) -> String { "\(item.card.id)-\(item.state.reps)" }
+
+    /// De dessous à dessus : la suivante, celle du moment, celles qui partent.
+    private var pile: [Placed] {
+        queue.prefix(2).enumerated().map { Placed(item: $1, role: $0 == 0 ? .front : .next) }.reversed()
+            + gone.map { Placed(item: $0, role: .gone) }
+    }
+
+    private func card(key: String, _ item: SessionItem, _ role: CardRole) -> some View {
+        ReviewCard(item: item, role: role, hand: hand, opened: role == .front && reopened == item.card.id) {
+            scope = ReviewScope(tags: [$0])
+        } browse: {
+            viewing = .tag($0)
+        } addTag: {
+            tagging = stored(item.card.id)
+        } edit: {
+            editing = stored(item.card.id)
+        } delete: {
+            confirmingDelete = true
+        } rate: {
+            record(item, $0)
+        }
+        .transition(.identity)
+        .zIndex(role == .next ? 1 : role == .front ? 2 : 3)
+    }
+
+    @ViewBuilder private var ending: some View {
+        if hasCards {
+            ReviewEnd(scope: scope, tally: tally, next: next, others: others) {
+                var again = ReviewScope(tags: scope.tags, untagged: scope.untagged)
+                again.free = true
+                scope = again
+            } choose: {
+                choosingTags = true
+            }
+            .transition(tally.total > 0 && !reduceMotion ? .identity : .opacity)
+        } else {
+            Welcome(create: create, restore: sync.folderName == nil ? { showingSettings = true } : nil)
         }
     }
 
@@ -217,6 +254,15 @@ struct ReviewTab: View {
         }
         tally.add(rating)
         reopened = nil
+        hand.pull = 0
+        if !reduceMotion {
+            let key = Self.key(item)
+            gone.append(item)
+            Task {
+                try? await Task.sleep(for: .seconds(0.7))
+                gone.removeAll { Self.key($0) == key }
+            }
+        }
         withAnimation(.smooth) {
             // Avec la file : sinon « 2 sur 11 » s'affiche un instant avant « 2 sur 10 ».
             finished += queue.count - after.count
@@ -234,6 +280,8 @@ struct ReviewTab: View {
            !review.journaled {
             context.delete(review)
             try? context.save()
+            // Elle revient d'où elle est, même encore en route.
+            gone = []
             withAnimation(.smooth) {
                 queue = undo.queue
                 finished = undo.finished
@@ -271,6 +319,8 @@ struct ReviewTab: View {
         queue = scope.free ? freeQueue(cards, history, now: now) : buildQueue(cards, history, now: now)
         finished = 0
         reopened = nil
+        gone = []
+        hand.pull = 0
         tally = SessionTally()
         lapsed = []
         started = true
