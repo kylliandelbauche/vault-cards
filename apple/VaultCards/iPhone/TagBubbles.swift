@@ -126,7 +126,7 @@ struct TagBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            StrataLabel(title)
+            if !title.isEmpty { StrataLabel(title) }
             if tags.isEmpty {
                 Button { choosing = true } label: {
                     Label("Ajouter un tag", systemImage: "plus").font(.headline)

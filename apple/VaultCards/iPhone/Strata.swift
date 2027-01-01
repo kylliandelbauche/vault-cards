@@ -46,6 +46,8 @@ struct Strata: Equatable {
     /// Bouton d'action et choix actif, avec `onInk` dessus.
     static let ink = dynamic(RGB(0x0D0D0F), white)
     static let onInk = dynamic(white, RGB(0x0D0D0F))
+    /// Bouton posé dans une bulle ou un champ.
+    static let inner = dynamic(RGB(0xE9EAEE), RGB(0x3A3C44))
     static let muted = dynamic(RGB(0x55555C), RGB(0xA9ABB4))
     static let error = dynamic(RGB(0xB3122E), RGB(0xFF8A8A))
     static let shadow = dynamic(RGB(0x0F1432), RGB(0x000000)).opacity(0.2)

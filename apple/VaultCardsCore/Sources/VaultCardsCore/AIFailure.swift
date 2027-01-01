@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pourquoi l'IA n'a pas créé de cartes. Les mêmes messages pour tous les services, jamais le texte brut reçu.
-public enum AIFailure: String, LocalizedError, Equatable, CaseIterable, Sendable {
+public enum AIFailure: String, LocalizedError, Codable, Equatable, CaseIterable, Sendable {
     /// Le document choisi est vide : rien n'est envoyé.
     case emptyDocument
     case offline
@@ -19,7 +19,7 @@ public enum AIFailure: String, LocalizedError, Equatable, CaseIterable, Sendable
 
     /// Ce que propose un bouton de la carte d'erreur.
     public enum Fix: Equatable, Sendable {
-        case changeAI, retry, editKey, later, changeModel, edit, seeCards, changePhoto
+        case changeAI, retry, editKey, later, changeModel, edit, seeCards, changePhoto, resume
 
         public var title: String {
             switch self {
@@ -31,6 +31,7 @@ public enum AIFailure: String, LocalizedError, Equatable, CaseIterable, Sendable
             case .edit: "Modifier"
             case .seeCards: "Voir les cartes"
             case .changePhoto: "Changer la photo"
+            case .resume: "Reprendre"
             }
         }
     }
@@ -41,6 +42,14 @@ public enum AIFailure: String, LocalizedError, Equatable, CaseIterable, Sendable
         public let detail: String
         public let left: Fix
         public let right: Fix
+        /// Un arrêt n'est pas une erreur : son titre reste noir.
+        public var isError = true
+    }
+
+    /// L'app a été fermée, ou le système l'a arrêtée, pendant une création.
+    public static func stopped(text: Bool) -> Message {
+        Message(title: "Création arrêtée", detail: "L'app a été fermée. \(text ? "Ton texte" : "Ton contenu") est gardé.",
+                left: .later, right: .resume, isError: false)
     }
 
     public var message: Message {

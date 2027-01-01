@@ -57,7 +57,7 @@ final class CardGenerationTests: XCTestCase {
     func testNoteDoesNotClearTheInbox() {
         var text = "Mes notes"
         var photo: Data? = Data([1])
-        CardGeneration.Input.note(text: text, title: "Exemple").clearSentContent(text: &text, photo: &photo)
+        CardGeneration.Input.files([.init(name: "exemple.md", text: text)]).clearSentContent(text: &text, photo: &photo)
         XCTAssertEqual(text, "Mes notes")
         XCTAssertEqual(photo, Data([1]))
     }
@@ -73,5 +73,19 @@ final class CardGenerationTests: XCTestCase {
                                               title: String(repeating: "t", count: 300), now: 7, newID: id)
         XCTAssertEqual(long[0].sourceTitle?.count, 200)
         XCTAssertTrue(long[0].sourceTitle?.hasSuffix("…") == true)
+    }
+
+    func testEachCardKeepsItsDocument() {
+        let files = [CardGeneration.Document(name: "a.md", text: "# Alpha"), .init(name: "b.txt", text: "texte")]
+        func paths(_ files: [CardGeneration.Document], _ items: [Int?]) -> [String?] {
+            let cards = items.map { CardGeneration.Proposal(front: "Q", back: "R", tags: [], item: $0) }
+            return CardGeneration.drafts(.init(title: "T", cards: cards, unreadable: []), from: .files(files), now: 1) { "id" }.map(\.sourcePath)
+        }
+        XCTAssertEqual(paths(files, [2, 1, 0, 3, nil]), ["b.txt", "a.md", nil, nil, nil])
+        XCTAssertEqual(paths([files[0]], [nil, 9]), ["a.md", "a.md"])
+        let card = CardGeneration.drafts(.init(title: "T", cards: [.init(front: "Q", back: "R", tags: [], item: 1)], unreadable: []),
+                                         from: .photos([Data()]), now: 1) { "id" }[0]
+        XCTAssertEqual(card.source, .inbox)
+        XCTAssertEqual(card.sourceTitle, "T")
     }
 }

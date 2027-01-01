@@ -10,6 +10,15 @@ enum CardActions {
         notices.show(text) { setDeleted(card, false, context, sync) }
     }
 
+    static func discard(_ cards: [StoredCard], _ context: ModelContext, _ sync: SyncService) {
+        for card in cards {
+            card.deletedAt = .now
+            card.touch()
+        }
+        try? context.save()
+        sync.soon(context)
+    }
+
     static func accept(_ drafts: [StoredCard], _ context: ModelContext, _ sync: SyncService) {
         for draft in drafts {
             draft.status = CardStatus.active.rawValue

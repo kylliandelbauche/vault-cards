@@ -30,6 +30,9 @@ struct VaultCardsApp: App {
     @State private var aiKey = AISettings()
     #endif
     @State private var notices = Notices()
+    #if os(iOS)
+    @State private var creator = CardCreator()
+    #endif
 
     var body: some Scene {
         WindowGroup {
@@ -46,6 +49,9 @@ struct VaultCardsApp: App {
         .environment(sync)
         .environment(aiKey)
         .environment(notices)
+        #if os(iOS)
+        .environment(creator)
+        #endif
         #if os(macOS)
         // Mac : réglages dans leur propre fenêtre, menu Vault Cards › Réglages… (⌘,).
         Settings {

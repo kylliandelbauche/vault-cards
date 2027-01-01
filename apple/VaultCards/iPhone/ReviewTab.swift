@@ -10,7 +10,10 @@ import VaultCardsCore
 struct ReviewTab: View {
     @Binding var scope: ReviewScope
     let create: () -> Void
+    /// Revenir à l'écran d'attente.
+    let wait: () -> Void
 
+    @Environment(CardCreator.self) private var creator
     @Environment(\.modelContext) private var context
     @Environment(SyncService.self) private var sync
     @Environment(Notices.self) private var notices
@@ -149,7 +152,17 @@ struct ReviewTab: View {
 
     private var header: some View {
         HStack(spacing: Space.s) {
-            if !queue.isEmpty {
+            if creator.working {
+                Button(action: wait) {
+                    HStack(spacing: Space.s) {
+                        WaitRing(size: 18, line: 2.5, color: .primary, track: .primary.opacity(0.2))
+                        Text("Création…").font(.headline).lineLimit(1).fixedSize()
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityHint("Revenir à l'attente")
+            } else if !queue.isEmpty {
                 Text("\(finished + 1) sur \(finished + queue.count)")
                     .font(.headline).monospacedDigit().lineLimit(1).fixedSize()
                     .contentTransition(.numericText())

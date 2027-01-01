@@ -31,6 +31,7 @@ struct PhoneRoot: View {
 
     @Query private var storedTags: [StoredTag]
     @Environment(Notices.self) private var notices
+    @Environment(CardCreator.self) private var creator
     @State private var screen = Screen.review
     @State private var scope = ReviewScope()
     @State private var path: [Deck] = []
@@ -51,6 +52,8 @@ struct PhoneRoot: View {
         let id = UUID()
         /// À la main, clavier ouvert.
         var writing = false
+        /// Avec l'IA : contenu gardé, attente ou erreur.
+        var ai = false
         /// Tags déjà mis.
         var tags: [String] = []
     }
@@ -70,7 +73,7 @@ struct PhoneRoot: View {
             if next == .create { composing = Composing(tags: openTags) } else { screen = next }
         })) {
             Tab("Réviser", systemImage: "rectangle.portrait.on.rectangle.portrait", value: Screen.review) {
-                ReviewTab(scope: $scope, create: { composing = Composing(writing: true) })
+                ReviewTab(scope: $scope, create: { composing = Composing(writing: true) }, wait: { composing = Composing(ai: true) })
             }
             Tab("Cartes", systemImage: "square.grid.2x2", value: Screen.cards) {
                 ShelfTab(path: $path, sort: { sorting = true }) {
@@ -83,23 +86,45 @@ struct PhoneRoot: View {
         }
         .tint(Strata.ink)
         .sheet(item: $composing) { request in
-            ComposerSheet(writing: request.writing, tags: request.tags) { tags in
+            ComposerSheet(writing: request.writing, ai: request.ai, tags: request.tags) { tags in
                 notices.show("Carte ajoutée", action: ("Créer une autre", { composing = Composing(writing: true, tags: tags) }))
             } sort: {
-                // La feuille se ferme avant l'ouverture du tri.
+                creator.destination = .sort
+            } review: {
                 composing = nil
-                Task {
-                    try? await Task.sleep(for: .seconds(0.5))
-                    sorting = true
-                }
+                screen = .review
             }
         }
-        .fullScreenCover(isPresented: $sorting) { SortView() }
+        .fullScreenCover(isPresented: $sorting) {
+            SortView {
+                scope = ReviewScope()
+                screen = .review
+            }
+        }
+        .onChange(of: creator.destination, initial: true) { _, next in
+            guard let next else { return }
+            creator.destination = nil
+            open(next)
+        }
         .onChange(of: path) { old, _ in lastPath = old }
         .onReceive(NotificationCenter.default.publisher(for: TagChange.notification)) { note in
             if let change = note.object as? TagChange { follow(change) }
         }
         .environment(\.tagBook, TagBook(storedTags.map(\.style)))
+    }
+
+    /// Une feuille se ferme avant que l'autre s'ouvre.
+    private func open(_ next: CardCreator.Destination) {
+        let wait = composing != nil || sorting
+        switch next {
+        case .form where composing != nil, .sort where sorting: return
+        case .form: sorting = false
+        case .sort: composing = nil
+        }
+        Task {
+            if wait { try? await Task.sleep(for: .seconds(0.6)) }
+            if next == .sort { sorting = true } else { composing = Composing(ai: true) }
+        }
     }
 
     /// Le choix de révision et la page ouverte suivent un tag renommé, fusionné ou supprimé.

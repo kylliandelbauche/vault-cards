@@ -77,8 +77,8 @@ final class AIServiceTests: XCTestCase {
             }
             XCTAssertEqual(rules, CardGeneration.system)
         }
-        let note = try body(.claude, .note(text: "Contenu", title: "Agents"))
-        XCTAssertTrue(String(describing: note).contains("Titre de la note : Agents"))
+        let note = String(describing: try body(.claude, .files([.init(name: "a.md", text: "# Agents"), .init(name: "b.md", text: "# Outils")])))
+        XCTAssertTrue(note.contains("Document 1, titre : Agents") && note.contains("Document 2, titre : Outils"))
     }
 
     func testPhotosAreNumbered() throws {
@@ -118,7 +118,8 @@ final class AIServiceTests: XCTestCase {
     func testRefusesEmptyOrHugeContentBeforeSending() async {
         let huge = String(repeating: "a", count: CardGeneration.maxNoteCharacters + 1)
         let cases: [(CardGeneration.Input, AIFailure)] = [
-            (.text(" \n"), .emptyDocument), (.note(text: "", title: "t"), .emptyDocument), (.photos([]), .emptyDocument),
+            (.text(" \n"), .emptyDocument), (.files([.init(name: "a.md", text: "a"), .init(name: "b.md", text: " ")]), .emptyDocument), (.files([]), .emptyDocument),
+            (.files([.init(name: "a.md", text: String(huge.dropFirst(2))), .init(name: "b.md", text: "bb")]), .tooLong), (.photos([]), .emptyDocument),
             (.text(huge), .tooLong), (.photos([Data(count: CardGeneration.maxPhotosBase64Bytes)]), .tooLong),
         ]
         for (input, expected) in cases {
@@ -186,7 +187,7 @@ final class AIServiceTests: XCTestCase {
         XCTAssertEqual(try both.get().unreadable, [2])
         XCTAssertEqual(try both.get().cards.count, 1)
         let photo = await run(#"{"title":"","cards":[],"unreadable":[1]}"#)
-        XCTAssertThrowsError(try photo.get()) { XCTAssertEqual($0 as? AIFailure, .unreadablePhoto) }
+        XCTAssertEqual(try photo.get(), .init(title: "", cards: [], unreadable: [1]))
         let nothing = await run(#"{"title":"","cards":[],"unreadable":[]}"#)
         XCTAssertThrowsError(try nothing.get()) { XCTAssertEqual($0 as? AIFailure, .noNewCard) }
         let alreadyThere = await run(#"{"title":"","cards":[\#(card)],"unreadable":[]}"#, known: ["q"])

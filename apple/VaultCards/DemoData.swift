@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import SwiftUI
 import VaultCardsCore
 
 /// Exemples fictifs pour les tests d'interface et les captures : lancer l'app avec `-demo` (cartes) ou `-demo-empty`
@@ -13,11 +14,13 @@ enum DemoData {
     static let isMany = CommandLine.arguments.contains("-demo-many")
     static let isActive = isEmpty || isMany || CommandLine.arguments.contains("-demo")
 
+    static let keeps = CommandLine.arguments.contains("-demo-keep")
+
     /// Réglages à part : le dossier de synchro de l'utilisateur n'est jamais ouvert.
     static let defaults: UserDefaults = {
         let name = "vaultcards.demo"
         let defaults = UserDefaults(suiteName: name)!
-        if !CommandLine.arguments.contains("-demo-keep") { defaults.removePersistentDomain(forName: name) }
+        if !keeps { defaults.removePersistentDomain(forName: name) }
         return defaults
     }()
 
@@ -25,6 +28,32 @@ enum DemoData {
     static func option(_ name: String) -> String? {
         CommandLine.arguments.first { $0.hasPrefix("-\(name)=") }.map { String($0.dropFirst(name.count + 2)) }
     }
+
+    #if os(iOS)
+    /// `-demo-photos=8`, `-demo-files=20` ou `-demo-text=6000` (caractères) : contenu déjà dans « Nouvelle carte ».
+    static var content: PendingCreation {
+        var content = PendingCreation()
+        if let count = option("demo-photos").flatMap(Int.init) {
+            content.photos = (0..<count).compactMap { index in
+                let size = CGSize(width: 600, height: 800)
+                let image = UIGraphicsImageRenderer(size: size).image { context in
+                    UIColor(hue: CGFloat(index) / 8, saturation: 0.12, brightness: 0.96, alpha: 1).setFill()
+                    context.fill(CGRect(origin: .zero, size: size))
+                    ("Cours, page \(index + 1)\n\nQuand les taux montent,\nemprunter coûte plus cher." as NSString)
+                        .draw(in: CGRect(x: 50, y: 60, width: 500, height: 700), withAttributes: [.font: UIFont.systemFont(ofSize: 44)])
+                }
+                return image.jpegData(compressionQuality: 0.8).map { .init(jpeg: $0) }
+            }
+        }
+        if let count = option("demo-files").flatMap(Int.init) {
+            content.files = (0..<count).map { .init(name: $0 == 2 ? "un-document-au-nom-vraiment-tres-long-pour-une-ligne.md" : "chapitre-\($0 + 1).md", text: "# Chapitre \($0 + 1)\n\nTexte.") }
+        }
+        if let count = option("demo-text").flatMap(Int.init) {
+            content.text = String(String(repeating: "Quand les taux montent, emprunter coûte plus cher. Les ménages achètent moins.\n", count: count / 78 + 1).prefix(count))
+        }
+        return content
+    }
+    #endif
 
     @MainActor static func fill(_ context: ModelContext) {
         guard isActive, !isEmpty else { return }

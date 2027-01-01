@@ -1,18 +1,18 @@
+#if os(macOS)
 import Observation
 import PhotosUI
 import SwiftData
 import SwiftUI
 import VaultCardsCore
 
-/// Création de cartes avec l'IA : source choisie, dictée, envoi et brouillons. Commun au Mac et à l'iPhone, qui n'ont
-/// que l'affichage en propre.
+/// Création de cartes avec l'IA sur Mac : source choisie, dictée, envoi et brouillons. Sur iPhone : `CardCreator`.
 @MainActor @Observable
 final class CardGenerator {
     enum Source: Hashable { case text, photo, file }
 
     var source = Source.text
     var text = ""
-    var photo: Data? { didSet { preview = photo.flatMap(DocumentReader.thumbnail) } }
+    var photo: Data? { didSet { preview = photo.flatMap { DocumentReader.thumbnail($0) } } }
     private(set) var preview: CGImage?
     var note: URL?
     private(set) var loadingPhoto = false
@@ -116,7 +116,7 @@ final class CardGenerator {
         return await run(job, existingQuestions: asked) {
             let note = try await Task.detached { try DocumentReader.note(url) }.value
             let title = SourceTitle.extract(markdown: note, fileName: fileName)
-            return (.note(text: note, title: title), { proposals, now, _ in
+            return (.files([.init(name: fileName, text: note)]), { proposals, now, _ in
                 (CardGeneration.drafts(proposals, sourcePath: fileName, sourceTitle: title, now: now,
                                        newID: { UUID().uuidString.lowercased() }), title)
             })
@@ -152,6 +152,7 @@ final class CardGenerator {
             let generated = try await CardGeneration.generate(
                 input, service: .claude, model: AIService.claude.recommendedModel, apiKey: key, existingTags: job.existingTags,
                 asked: existingQuestions, known: dropping, send: AINetwork.send)
+            guard !generated.cards.isEmpty else { throw AIFailure.unreadablePhoto }
             let now = Date.now
             let (drafts, title) = makeDrafts(generated.cards, now.millis, generated.title)
             for var card in drafts {
@@ -214,3 +215,4 @@ final class CardGenerator {
         photo = jpeg
     }
 }
+#endif

@@ -41,7 +41,7 @@ struct AILook {
 
     static let add = AILook(name: "Ajouter une IA en ligne", detail: "GPT, Claude, Mistral… avec ta clé.", icon: "plus", tone: .online)
     static let missing = AILook(name: "Aucune IA choisie", detail: "Touche pour choisir.", icon: "cpu", tone: .none)
-    static let tooLong = AILook(name: "Texte trop long", detail: "Pour l'IA d'Apple.", icon: "iphone", tone: .none)
+    static let tooLong = AILook(name: "Texte trop long", detail: "Pour l'IA d'Apple.", icon: "exclamationmark.circle", tone: .none)
 
     static func apple(_ status: AppleAI.Status) -> AILook {
         let detail = switch status {
