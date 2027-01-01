@@ -81,7 +81,7 @@ struct DeckView: View {
             }
         }
         .sheet(isPresented: $tagging) {
-            TagPickSheet(title: "Ajouter des tags", note: "\(shown.count > 1 ? "Ces \(shown.count) cartes prendront" : "Cette carte prendra") les tags choisis. Le premier est le principal.",
+            TagPickSheet(title: "Ajouter des tags", note: "\(shown.count > 1 ? "Ces \(shown.count) cartes prendront" : "Cette carte prendra") les tags choisis. Le premier de A à Z sera le principal.",
                          action: "Ajouter à \(cardCount(shown.count))") { tags in
                 CardActions.tag(shown, tags, context, sync, notices)
                 show(nil)

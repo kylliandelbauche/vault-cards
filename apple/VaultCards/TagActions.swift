@@ -25,6 +25,18 @@ extension EnvironmentValues {
     @Entry var tagBook = TagBook()
 }
 
+/// Un tag vient d'être renommé, fusionné ou supprimé, ou ce changement est annulé. Les écrans ouverts sur lui suivent.
+struct TagChange {
+    let old: String
+    /// Tags qui prennent sa place.
+    let names: [String]
+    var undone = false
+
+    static let notification = Notification.Name("TagChange")
+
+    @MainActor func post() { NotificationCenter.default.post(name: Self.notification, object: self) }
+}
+
 /// Changements d'un tag. Son apparence est un réglage à part ; seuls un renommage, une fusion ou une suppression
 /// touchent les cartes, et ils se défont avec « Annuler ».
 @MainActor
@@ -38,18 +50,18 @@ enum TagActions {
     /// Renomme le tag dans ses cartes, ou le fusionne avec `target.name` s'il existe déjà.
     static func replace(_ old: TagStyle, with target: TagStyle, notice: String, _ context: ModelContext,
                         _ sync: SyncService, _ notices: Notices) {
-        change(old, target, notice, context, sync, notices) { Tags.replacing(old.name, with: target.name, in: $0) }
+        change(old, target, [target.name], notice, context, sync, notices) { Tags.replacing(old.name, with: target.name, in: $0) }
     }
 
     /// Supprime le tag. Ses cartes sont gardées et reçoivent `replacements`, sans doublon.
     static func delete(_ style: TagStyle, replacements: [String], _ context: ModelContext, _ sync: SyncService,
                        _ notices: Notices) {
-        change(style, nil, "Tag supprimé", context, sync, notices) {
+        change(style, nil, replacements, "Tag supprimé", context, sync, notices) {
             Tags.removing(style.name, replacements: replacements, in: $0)
         }
     }
 
-    private static func change(_ old: TagStyle, _ new: TagStyle?, _ notice: String, _ context: ModelContext,
+    private static func change(_ old: TagStyle, _ new: TagStyle?, _ names: [String], _ notice: String, _ context: ModelContext,
                                _ sync: SyncService, _ notices: Notices, _ tags: ([String]) -> [String]) {
         let before = stored(old.name, context)?.style
         let target = new.flatMap { stored($0.name, context)?.style }
@@ -68,6 +80,7 @@ enum TagActions {
         }
         if let new { put(new, context) }
         finish(context, sync)
+        TagChange(old: old.name, names: names).post()
         notices.show(notice) {
             // Une carte modifiée entre-temps garde ce changement.
             for (card, tags, next) in changed where card.tags == next {
@@ -83,6 +96,7 @@ enum TagActions {
             }
             put(restored, context)
             finish(context, sync)
+            TagChange(old: old.name, names: names, undone: true).post()
         }
     }
 

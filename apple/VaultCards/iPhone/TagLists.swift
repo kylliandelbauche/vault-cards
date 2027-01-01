@@ -50,6 +50,13 @@ struct RowGroup<Content: View>: View {
     }
 }
 
+/// Une recherche sans résultat le dit, au lieu de laisser la page vide.
+private struct NoTagFound: View {
+    var body: some View {
+        Text("Aucun tag trouvé").font(.headline).padding(20).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Tous les tags, A à Z : ceux des cartes et ceux réglés sans carte.
 @MainActor private func allTags(_ cards: [StoredCard], _ book: TagBook) -> [TagChoice] {
     Tags.shelf(Tags.choices(cards.map(\.card)).map { TagCount(name: $0.name, total: $0.cards, today: 0) }, styles: book.styles)
@@ -82,12 +89,14 @@ struct TagPickSheet: View {
 
     var body: some View {
         let tags = allTags(cards, book).filter { tag in except.map { !Tags.same($0, tag.name) } ?? true }
+        let rows = selection.rows(tags, query: query)
         StrataSheet(title: title, close: { dismiss() }) {
             SearchField(prompt: "Chercher un tag", query: $query)
             if let note { Text(note).font(.footnote).padding(.horizontal, 6) }
         } content: {
             RowGroup {
-                ForEach(selection.rows(tags, query: query), id: \.name) { tag in
+                if rows.isEmpty { NoTagFound() }
+                ForEach(rows, id: \.name) { tag in
                     Button {
                         if action == nil { target = tag.name } else {
                             selection.toggle(tag.name)
@@ -163,6 +172,7 @@ struct ReviewTagsSheet: View {
                 }
             }
             RowGroup {
+                if counts.isEmpty && !query.isEmpty { NoTagFound() }
                 ForEach(counts, id: \.name) { tag in
                     let on = chosen.tags.contains { Tags.same($0, tag.name) }
                     Button {

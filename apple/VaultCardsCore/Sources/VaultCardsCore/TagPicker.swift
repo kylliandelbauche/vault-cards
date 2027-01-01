@@ -109,11 +109,4 @@ public extension Tags {
         next.insert(next.remove(at: index), at: 0)
         return next
     }
-
-    /// Tags des cartes vivantes, celui de la carte la plus récente d'abord.
-    static func recent(_ cards: [Card]) -> [String] {
-        var seen = Set<String>()
-        return cards.filter(\.isLive).sorted { ($0.createdAt ?? 0, $0.id) > ($1.createdAt ?? 0, $1.id) }
-            .flatMap(\.displayTags).filter { seen.insert(key($0)).inserted }
-    }
 }

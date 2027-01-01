@@ -10,7 +10,7 @@ Spec : `docs/specs/2026-11-25-app-apple-native.md` · Plan : `docs/plans/2026-11
   « Signing & Capabilities », puis lancer sur l'iPhone ou le Mac.
 - Pour lancer les tests d’interface dans Xcode, sélectionner le schéma `VaultCards`, un simulateur iPhone, puis
   **Product → Test** (⌘U). Ils utilisent une base en mémoire, sans toucher aux cartes du simulateur.
-- Pour voir l’app avec des cartes fictives, lancer une version Debug avec `-demo` (`-demo-empty` : sans carte,
+- Pour voir l’app avec des cartes fictives, lancer une version Debug avec `-demo` (`-demo-empty` : sans carte, `-demo-many` : 250 cartes et 70 tags,
   `-demo-key` : comme si une clé IA était enregistrée). Les vraies cartes et la vraie clé ne sont pas touchées.
 - Synchro : onglet « Synchro » sur Mac, Réglages › Synchro sur iPhone. Choisir le même dossier (iCloud Drive, Google Drive…) sur chaque appareil. L'app y
   écrit `VaultCards/` (format v1 de la spec) ; la base locale reste hors de ce dossier. Au premier plan, l'app

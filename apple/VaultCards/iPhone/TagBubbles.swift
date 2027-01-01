@@ -109,24 +109,28 @@ struct TagBubble: View {
     }
 }
 
-/// Tags d'une carte dans un formulaire : ceux de la carte et les derniers utilisés, sur une ligne qui glisse. « + » ouvre
-/// la liste. Toucher un tag l'ajoute, toucher un tag ajouté le rend principal ; rien ne change de place.
+/// Tags d'une carte dans un formulaire : seulement ceux qu'elle a, sur une ligne qui glisse. « + » ouvre la liste. Toucher
+/// un tag le rend principal ; rien ne change de place.
 struct TagBlock: View {
     var title = "Tag"
     @Binding var tags: [String]
 
-    @Query private var cards: [StoredCard]
     @Environment(\.tagBook) private var book
-    @State private var line: [String] = []
+    /// Ordre affiché : celui de l'ajout, même quand le tag principal change.
+    @State private var order: [String] = []
     @State private var choosing = false
+
+    private var line: [String] {
+        order.filter { name in tags.contains { Tags.same($0, name) } } + tags.filter { tag in !order.contains { Tags.same($0, tag) } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             StrataLabel(title)
-            if line.isEmpty {
+            if tags.isEmpty {
                 Button { choosing = true } label: {
                     Label("Ajouter un tag", systemImage: "plus").font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 48).raised(Capsule())
+                        .frame(maxWidth: .infinity, minHeight: 44).raised(Capsule())
                 }
                 .buttonStyle(PressStyle())
             } else {
@@ -143,34 +147,17 @@ struct TagBlock: View {
                 }
             }
         }
-        .onAppear { if line.isEmpty { fill() } }
-        .onChange(of: tags) { fill() }
+        .onAppear { order = line }
+        .onChange(of: tags) { order = line }
         .sheet(isPresented: $choosing) { CardTagsSheet(tags: $tags) }
     }
 
     private func bubble(_ name: String) -> some View {
-        let index = tags.firstIndex { Tags.same($0, name) }
-        return TagBubble(style: book.style(name), look: index == nil ? .plain : index == 0 ? .main : .added) {
+        TagBubble(style: book.style(name), look: tags.first.map { Tags.same($0, name) } == true ? .main : .added) {
             withAnimation(.smooth) { tags = Tags.touching(name, in: tags) }
         } remove: {
             withAnimation(.smooth) { tags.removeAll { Tags.same($0, name) } }
         }
-        .showingRemove(index != nil)
-    }
-
-    /// Un tag encore absent de la ligne arrive en tête ; les autres gardent leur place.
-    private func fill() {
-        let known = line.isEmpty ? Tags.recent(cards.map(\.card)) + book.known.sorted(by: Tags.byName) : line
-        var seen = Set<String>()
-        line = (tags.filter { tag in !line.contains { Tags.same($0, tag) } } + known).filter { seen.insert(Tags.key($0)).inserted }
-    }
-}
-
-private extension TagBubble {
-    func showingRemove(_ shown: Bool) -> TagBubble {
-        var copy = self
-        if !shown { copy.remove = nil }
-        return copy
     }
 }
 #endif

@@ -194,9 +194,10 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 - Le champ actif grandit (question 5 lignes, réponse 6 ; clavier fermé, 7 et 9), puis défile. L'autre se réduit à une ligne.
 - ✓, en haut à droite, ferme le clavier sans rien enregistrer.
-- « + » touché dans un tag ouvert met ce tag, puis ramène à ce tag ; « Créer une autre » le garde. Ailleurs, la carte
-  reprend le tag principal de la dernière carte créée. Un tag se crée depuis une carte.
-- Sans aucun tag dans l'app, trois idées sont proposées. Elles ne sont créées que si on les touche.
+- « + » touché dans un tag ouvert met ce tag, puis ramène à ce tag. Ailleurs, la carte commence sans tag. « Créer une
+  autre » reprend les tags de la carte précédente. Un tag se crée depuis une carte.
+- Un formulaire ne montre que les tags de la carte. Sans tag, il montre seulement « Ajouter un tag ». « + » ouvre la liste.
+- Sans aucun tag dans l'app, trois idées sont proposées dans la liste. Elles ne sont créées que si on les touche.
 
 ### À trier
 

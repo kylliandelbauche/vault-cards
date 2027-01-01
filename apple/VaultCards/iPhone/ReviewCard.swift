@@ -95,7 +95,13 @@ struct ReviewCard: View {
             answer
                 .modifier(Slide(hidden: now, shown: shown))
                 .frame(height: room, alignment: .top)
-                .mask { FadeMask(before: false, after: now < slide.end - 1) }
+                .mask {
+                    // La réponse reste entière sous la question ; son ombre, sur les côtés, commence en fondu.
+                    ZStack {
+                        FadeMask(before: false, after: now < slide.end - 1).padding(.horizontal, 40)
+                        FadeMask(before: true, after: now < slide.end - 1)
+                    }
+                }
                 .contentShape(Rectangle().size(width: 2_000, height: min(room, max(0, answerHeight - now))))
                 .onTapGesture { toggle() }
                 .padding(.top, max(0, questionHeight - AnswerSlide.tuck))
@@ -114,7 +120,8 @@ struct ReviewCard: View {
                     Button("Modifier", systemImage: "pencil", action: edit)
                     Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
                 } label: {
-                    Image(systemName: "ellipsis").font(.headline).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "ellipsis").font(.headline).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Actions de la carte")
             }

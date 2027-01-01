@@ -36,6 +36,9 @@ struct PhoneRoot: View {
     @State private var path: [Deck] = []
     @State private var composing: Composing?
     @State private var sorting = false
+    @State private var followed: Followed?
+    /// Page ouverte avant celle-ci.
+    @State private var lastPath: [Deck] = []
 
     private static var apart: TabRole {
         #if compiler(>=6.4)
@@ -48,15 +51,18 @@ struct PhoneRoot: View {
         let id = UUID()
         /// À la main, clavier ouvert.
         var writing = false
-        /// Tags déjà mis. nil : le tag principal de la dernière carte créée.
-        var tags: [String]?
+        /// Tags déjà mis.
+        var tags: [String] = []
     }
 
-    /// Depuis un tag ouvert, la carte y va ; depuis « Sans tag », elle n'en a pas.
-    private var openTags: [String]? {
-        guard screen == .cards, let deck = path.last else { return nil }
-        if case .tag(let name) = deck { return [name] }
-        return []
+    /// Depuis un tag ouvert, la carte y va ; ailleurs, elle n'en a pas.
+    private var openTags: [String] {
+        if screen == .cards, case .tag(let name) = path.last { [name] } else { [] }
+    }
+
+    /// Choix de révision avant et après le dernier changement de tag : « Annuler » revient au premier.
+    private struct Followed {
+        let before: ReviewScope, after: ReviewScope
     }
 
     var body: some View {
@@ -77,8 +83,8 @@ struct PhoneRoot: View {
         }
         .tint(Strata.ink)
         .sheet(item: $composing) { request in
-            ComposerSheet(writing: request.writing, preset: request.tags) {
-                notices.show("Carte ajoutée", action: ("Créer une autre", { composing = Composing(writing: true, tags: request.tags) }))
+            ComposerSheet(writing: request.writing, tags: request.tags) { tags in
+                notices.show("Carte ajoutée", action: ("Créer une autre", { composing = Composing(writing: true, tags: tags) }))
             } sort: {
                 // La feuille se ferme avant l'ouverture du tri.
                 composing = nil
@@ -89,7 +95,27 @@ struct PhoneRoot: View {
             }
         }
         .fullScreenCover(isPresented: $sorting) { SortView() }
+        .onChange(of: path) { old, _ in lastPath = old }
+        .onReceive(NotificationCenter.default.publisher(for: TagChange.notification)) { note in
+            if let change = note.object as? TagChange { follow(change) }
+        }
         .environment(\.tagBook, TagBook(storedTags.map(\.style)))
+    }
+
+    /// Le choix de révision et la page ouverte suivent un tag renommé, fusionné ou supprimé.
+    private func follow(_ change: TagChange) {
+        if change.undone {
+            if let followed, scope == followed.after { scope = followed.before }
+            followed = nil
+            if let name = change.names.first, path == [.tag(name)], lastPath == [.tag(change.old)] { path = lastPath }
+            return
+        }
+        var next = scope
+        next.tags = Tags.removing(change.old, replacements: change.names, in: scope.tags)
+        // Plus aucun tag choisi : tous les tags, dans une nouvelle session.
+        if next.isAll && !scope.isAll { next = ReviewScope() }
+        followed = Followed(before: scope, after: next)
+        scope = next
     }
 }
 #endif

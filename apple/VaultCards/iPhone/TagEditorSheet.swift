@@ -87,9 +87,6 @@ struct TagEditorSheet: View {
                 preview
                 nameField(strata)
             }
-            if name.count >= Tags.nameMaxLength {
-                Text("\(Tags.nameMaxLength) sur \(Tags.nameMaxLength)").font(.footnote).frame(maxWidth: .infinity, alignment: .trailing)
-            }
             colors
             if typing != .name { marks(strata) }
             if original != nil && typing == nil {
@@ -167,6 +164,17 @@ struct TagEditorSheet: View {
             .raised(RoundedRectangle(cornerRadius: 28))
             .modifier(FieldOutline(color: problem != nil ? Strata.error : typing == .name ? strata.accent : nil))
             .accessibilityLabel("Nom du tag")
+            // À cheval sur le bord du champ : rien ne se décale.
+            .overlay(alignment: .bottomTrailing) {
+                if name.count >= Tags.nameMaxLength {
+                    Text("\(Tags.nameMaxLength) sur \(Tags.nameMaxLength)").font(.caption.weight(.semibold)).monospacedDigit()
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .padding(.horizontal, Space.s).padding(.vertical, 2)
+                        .raised(Capsule())
+                        .offset(x: -20, y: 10)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 
     // MARK: Couleurs

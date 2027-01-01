@@ -53,6 +53,8 @@ struct ShelfTab: View {
                 }
             }
         }
+        // La hauteur du champ de recherche : l'ouvrir ne déplace pas la liste.
+        .frame(minHeight: 48)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.leading, searching ? Strata.gutter : 20).padding(.trailing, Strata.gutter).padding(.top, Space.xs)
         .column()
@@ -78,7 +80,7 @@ struct ShelfTab: View {
                 if !untagged.isEmpty {
                     NavigationLink(value: Deck.untagged) {
                         Band(style: .untagged, look: .deep, total: untagged.count,
-                             today: buildQueue(all, history, now: now).filter { $0.card.displayTags.isEmpty }.count)
+                             today: buildQueue(untagged, history, now: now).count)
                             .stratum(0, fill: Strata.top)
                     }
                     .buttonStyle(.plain)

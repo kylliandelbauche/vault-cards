@@ -104,6 +104,12 @@ struct ReviewTab: View {
             if now == .active { refresh() }
             if now == .background { release() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: TagChange.notification)) { note in
+            // Un renommage annulé depuis la page ouverte par-dessus la révision.
+            if let change = note.object as? TagChange, change.undone, let name = change.names.first, viewing == .tag(name) {
+                viewing = .tag(change.old)
+            }
+        }
         // « Moyen » revient après quelques minutes : la carte réapparaît sans rouvrir l'app.
         .task(id: queue.isEmpty) {
             while queue.isEmpty, !Task.isCancelled {

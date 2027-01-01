@@ -5,11 +5,12 @@ import VaultCardsCore
 
 /// Exemples fictifs pour les tests d'interface et les captures : lancer l'app avec `-demo` (cartes) ou `-demo-empty`
 /// (premier lancement). `-demo-key` montre « Générer » comme si une clé était enregistrée. La base reste en mémoire,
-/// sans dossier de synchro ni vraie clé.
+/// sans dossier de synchro ni vraie clé. `-demo-many` ajoute beaucoup de cartes et de tags, avec des noms et textes longs.
 enum DemoData {
     static let isEmpty = CommandLine.arguments.contains("-demo-empty")
     static let showsKey = isActive && CommandLine.arguments.contains("-demo-key")
-    static let isActive = isEmpty || CommandLine.arguments.contains("-demo")
+    static let isMany = CommandLine.arguments.contains("-demo-many")
+    static let isActive = isEmpty || isMany || CommandLine.arguments.contains("-demo")
 
     /// Réglages à part : le dossier de synchro de l'utilisateur n'est jamais ouvert.
     static func defaults() -> UserDefaults {
@@ -74,7 +75,32 @@ enum DemoData {
                       TagStyle(name: "Recettes de famille", icon: "fork.knife", color: "gray")] {
             context.insert(StoredTag(style))
         }
+        if isMany { fillMany(context, now: now) }
         try? context.save()
+    }
+
+    /// 120 cartes dans un tag, 60 tags, 30 cartes sans tag, une carte à 9 tags et des noms de 40 caractères.
+    @MainActor private static func fillMany(_ context: ModelContext, now: Millis) {
+        let day: Millis = 86_400_000
+        let long = "Histoire des institutions politiques bel"
+        func add(_ id: String, _ front: String, _ back: String, _ tags: [String], age: Int) {
+            context.insert(StoredCard(Card(id: id, source: .manual, front: front, back: back, tags: tags,
+                                           createdAt: now - day - Millis(age) * 1_000)))
+        }
+        for i in 0..<120 {
+            add("many-\(i)", "Question \(i + 1) d'anatomie", "Réponse \(i + 1)", ["Anatomie"], age: i)
+            if i < 60 {
+                context.insert(StoredReview(Review(id: "many-r\(i)", cardId: "many-\(i)", rating: i % 3 == 0 ? .hard : .good,
+                                                   reviewedAt: now - Millis(i % 12) * day)))
+            }
+        }
+        for i in 0..<60 { add("many-t\(i)", "Question du thème \(i + 1)", "Réponse", ["Thème \(i + 1)"], age: 200 + i) }
+        for i in 0..<30 { add("many-u\(i)", "Question sans tag \(i + 1)", "Réponse", [], age: 300 + i) }
+        add("many-long", "Quelles sont les trois régions du pays ?", "Flandre, Wallonie, Bruxelles.", [long, "Bac"], age: 400)
+        add("many-tags", "Une carte avec beaucoup de tags", "Réponse", (1...8).map { "Thème \($0)" } + [long], age: 401)
+        add("many-word", "https://exemple.test/" + String(repeating: "chemin", count: 20), String(repeating: "mot", count: 60), ["Web"], age: 402)
+        add("many-text", "Explique la Révolution française", String(repeating: "Un paragraphe assez long pour remplir plusieurs lignes de la réponse.\n\n", count: 40),
+            ["Histoire"], age: 403)
     }
 }
 #endif

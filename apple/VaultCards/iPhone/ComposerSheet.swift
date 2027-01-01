@@ -8,9 +8,8 @@ import VaultCardsCore
 struct ComposerSheet: View {
     /// Clavier ouvert sur la question, à la main.
     let writing: Bool
-    /// Tags déjà mis. nil : le tag principal de la dernière carte créée.
-    let preset: [String]?
-    let added: () -> Void
+    /// Reçoit les tags de la carte ajoutée.
+    let added: ([String]) -> Void
     /// L'IA a proposé des cartes : ouvrir le tri.
     let sort: () -> Void
 
@@ -19,14 +18,13 @@ struct ComposerSheet: View {
     @Environment(AIKeySettings.self) private var aiKey
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tagBook) private var book
-    @Query private var cards: [StoredCard]
     @AppStorage("composerUsesAI") private var usesAI = false
     @State private var started = false
     @State private var focus: CardField?
     @State private var error: CardField?
     @State private var front = ""
     @State private var back = ""
-    @State private var tags: [String] = []
+    @State private var tags: [String]
     @State private var gen = CardGenerator()
     @State private var failure: String?
     @State private var nothingToSend = false
@@ -37,10 +35,9 @@ struct ComposerSheet: View {
     @State private var photoItem: PhotosPickerItem?
     @FocusState private var pasting: Bool
 
-    init(writing: Bool, preset: [String]?, added: @escaping () -> Void, sort: @escaping () -> Void) {
-        (self.writing, self.preset, self.added, self.sort) = (writing, preset, added, sort)
-        // Dès le départ : ces tags sont en tête de la ligne.
-        _tags = State(initialValue: preset ?? [])
+    init(writing: Bool, tags: [String], added: @escaping ([String]) -> Void, sort: @escaping () -> Void) {
+        (self.writing, self.added, self.sort) = (writing, added, sort)
+        _tags = State(initialValue: tags)
     }
 
     private var changed: Bool {
@@ -105,7 +102,7 @@ struct ComposerSheet: View {
         VStack(alignment: .leading, spacing: Space.l) {
             switch gen.source {
             case .text:
-                TextField("Texte à envoyer à l’IA", text: $gen.text, prompt: Text("Colle ou écris ton cours, un article, une idée…"),
+                TextField("Texte à envoyer à l’IA", text: $gen.text, prompt: Text("Colle ou écris ton cours, un article, une idée…").foregroundStyle(Strata.muted),
                           axis: .vertical)
                     .lineLimit(8...18)
                     .focused($pasting)
@@ -191,10 +188,6 @@ struct ComposerSheet: View {
     private func start() {
         guard !started else { return }
         started = true
-        if preset == nil {
-            let last = cards.map(\.card).filter { $0.isLive && $0.source == .manual }.max { ($0.createdAt ?? 0) < ($1.createdAt ?? 0) }
-            tags = last?.displayTags.first.map { [$0] } ?? []
-        }
         if writing {
             usesAI = false
             focus = .front
@@ -222,7 +215,7 @@ struct ComposerSheet: View {
             try context.save()
             sync.soon(context)
             dismiss()
-            added()
+            added(card.displayTags)
         } catch {
             failure = error.localizedDescription
         }

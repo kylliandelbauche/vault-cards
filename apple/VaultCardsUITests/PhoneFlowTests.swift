@@ -220,6 +220,145 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
     }
 
+    func testNewCardShowsOnlyChosenTags() {
+        launch("-demo")
+        app.tabBars.buttons["Créer"].tap()
+        tap("À la main")
+        XCTAssertTrue(app.buttons["Ajouter un tag"].waitForExistence(timeout: 5))
+        XCTAssertEqual(removeButtons.count, 0)
+        tap("Ajouter un tag")
+        tagRow("Histoire").tap()
+        tap("Terminé")
+        XCTAssertTrue(app.buttons["Retirer Histoire"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Philosophie"].exists)
+        tap("Retirer Histoire")
+        XCTAssertTrue(app.buttons["Retirer Histoire"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(removeButtons.count, 0)
+    }
+
+    func testAnotherCardKeepsTheTagsOfThePreviousOne() {
+        launch("-demo")
+        app.tabBars.buttons["Créer"].tap()
+        tap("À la main")
+        tap("Ajouter un tag")
+        tagRow("Histoire").tap()
+        tap("Terminé")
+        tap("Ajouter la carte")
+        field("Question").typeText("En quelle année finit la guerre ?")
+        tap("Suivant")
+        field("Réponse").typeText("1918")
+        tap("Ajouter la carte")
+        tap("Créer une autre : Carte ajoutée")
+        XCTAssertTrue(app.buttons["Retirer Histoire"].waitForExistence(timeout: 5))
+        XCTAssertEqual(removeButtons.count, 1)
+    }
+
+    func testUntaggedCountIsTheSameOnItsPage() {
+        launch("-demo-many")
+        app.tabBars.buttons["Cartes"].tap()
+        XCTAssertTrue(band("Sans tag").waitForExistence(timeout: 10))
+        let label = band("Sans tag").label
+        band("Sans tag").tap()
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Réviser ' AND label CONTAINS 'carte'")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        let due = button.label.filter(\.isNumber)
+        XCTAssertTrue(label.contains("\(due) à réviser"), "« \(label) » et « \(button.label) »")
+    }
+
+    func testOpeningTheSearchDoesNotMoveTheList() {
+        launch("-demo")
+        app.tabBars.buttons["Cartes"].tap()
+        XCTAssertTrue(band("Géographie").waitForExistence(timeout: 5))
+        let before = band("Géographie").frame.minY
+        tap("Chercher")
+        XCTAssertTrue(app.buttons["Fermer la recherche"].waitForExistence(timeout: 5))
+        XCTAssertEqual(band("Géographie").frame.minY, before, accuracy: 0.5)
+    }
+
+    func testSearchWithoutResultSaysSo() {
+        launch("-demo")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tags à réviser'")).firstMatch.tap()
+        search("zzz")
+        see("Aucun tag trouvé")
+        tap("Fermer")
+        openDeck("Sans tag")
+        tap("Ajouter un tag")
+        search("zzz")
+        see("Aucun tag trouvé")
+    }
+
+    func testReachingTheNameLimitMovesNothing() {
+        launch("-demo")
+        openDeck("Europe")
+        tap("Modifier le tag")
+        typeName(String(repeating: " abcd", count: 6) + " ab")
+        let green = app.buttons["Vert"]
+        let before = green.frame.minY
+        app.typeText("d")
+        see("40 sur 40")
+        XCTAssertEqual(green.frame.minY, before, accuracy: 0.5)
+    }
+
+    func testReviewScopeFollowsARenamedTag() {
+        launch("-demo")
+        review(tag: "Philosophie")
+        tap("Tag Philosophie")
+        tap("Voir ses cartes")
+        tap("Modifier le tag")
+        typeName("X")
+        tap("Enregistrer")
+        tap("Fermer")
+        XCTAssertTrue(app.buttons["Tags à réviser : PhilosophieX"].waitForExistence(timeout: 5))
+        see("Carte 1 sur 1")
+    }
+
+    func testReviewScopeLeavesADeletedTag() {
+        launch("-demo")
+        review(tag: "Philosophie")
+        tap("Tag Philosophie")
+        tap("Voir ses cartes")
+        tap("Modifier le tag")
+        tap("Supprimer le tag")
+        tap("Supprimer sans remplacer")
+        XCTAssertTrue(app.buttons["Tags à réviser : Tous les tags"].waitForExistence(timeout: 5))
+        see("Carte 1 sur 10")
+    }
+
+    func testUndoingARenameGoesBackToTheTag() {
+        launch("-demo")
+        openDeck("Europe")
+        tap("Modifier le tag")
+        typeName("X")
+        tap("Enregistrer")
+        XCTAssertTrue(app.navigationBars["EuropeX"].waitForExistence(timeout: 5))
+        tap("Annuler : Tag renommé")
+        XCTAssertTrue(app.navigationBars["Europe"].waitForExistence(timeout: 5))
+        see("2 cartes")
+    }
+
+    private var removeButtons: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retirer '")) }
+
+    private func tagRow(_ tag: String) -> XCUIElement {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS 'carte'", tag)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        return row
+    }
+
+    private func search(_ text: String) {
+        let field = app.textFields["Chercher un tag"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(text)
+    }
+
+    /// Écrit à la fin du nom.
+    private func typeName(_ text: String) {
+        let name = field("Nom du tag")
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        name.typeText(text)
+    }
+
     private func band(_ tag: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(tag), ")).firstMatch
     }

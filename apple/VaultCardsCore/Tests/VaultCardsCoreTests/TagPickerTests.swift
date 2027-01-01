@@ -81,10 +81,4 @@ final class TagPickerTests: XCTestCase {
         XCTAssertEqual(inScope(cards, tags: ["web"], untagged: true).map(\.id), ["a", "b"])
         XCTAssertEqual(inScope(cards, tags: []).count, 3)
     }
-
-    func testRecentTagsFollowTheNewestCards() {
-        var old = card("a", ["Art", "Web"]), new = card("b", ["web", "Géo"]), draft = card("c", ["Bio"], status: .draft)
-        (old.createdAt, new.createdAt, draft.createdAt) = (1, 2, 3)
-        XCTAssertEqual(Tags.recent([old, new, draft]), ["web", "Géo", "Art"])
-    }
 }
