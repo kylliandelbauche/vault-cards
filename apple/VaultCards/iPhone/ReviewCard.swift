@@ -31,6 +31,10 @@ struct ReviewCard: View {
 
     @State private var move: Move?
     @State private var drag: CGFloat = 0
+    /// « Moyen » fait partir la carte vers le haut.
+    @State private var lift: CGFloat = 0
+    /// Le menu « … » n'hérite pas du fondu de la carte : il a le sien.
+    @State private var appeared = false
     @State private var leaving = false
     @GestureState private var touching = false
 
@@ -62,10 +66,12 @@ struct ReviewCard: View {
             GeometryReader { space in
                 let slide = AnswerSlide(answer: answerHeight, room: space.size.height - questionHeight)
                 card(slide, space.size.height)
+                    // D'un seul bloc : pendant un fondu, la réponse ne se voit pas à travers la question.
+                    .compositingGroup()
                     .padding(.horizontal, Strata.gutter).column()
                     .frame(maxHeight: .infinity, alignment: .top)
                     .contentShape(Rectangle())
-                    .offset(x: drag)
+                    .offset(x: drag, y: -lift)
                     .rotationEffect(reduceMotion ? .zero : .degrees(Double(drag / 28)), anchor: .bottom)
                     .coordinateSpace(.named("card"))
                     .simultaneousGesture(gesture(slide))
@@ -74,6 +80,7 @@ struct ReviewCard: View {
             // Au-dessus des boutons : une carte notée passe devant l'en-tête, pas derrière.
             bar.zIndex(1)
         }
+        .onAppear { withAnimation(.smooth) { appeared = true } }
         .onChange(of: touching) { _, now in
             // Geste interrompu par le système : la carte revient en place.
             if !now, let move, !leaving {
@@ -122,6 +129,7 @@ struct ReviewCard: View {
                 } label: {
                     Image(systemName: "ellipsis").font(.headline).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
+                        .opacity(appeared ? 1 : 0)
                 }
                 .accessibilityLabel("Actions de la carte")
             }
@@ -247,8 +255,15 @@ struct ReviewCard: View {
     private func leave(_ rating: Rating) {
         guard opened, !leaving else { return }
         leaving = true
-        guard !reduceMotion, rating != .hard else { return rate(rating) }
-        withAnimation(.easeIn(duration: 0.18)) { drag = rating == .again ? -700 : 700 } completion: { rate(rating) }
+        guard !reduceMotion else { return rate(rating) }
+        withAnimation(.easeIn(duration: rating == .hard ? 0.24 : 0.18)) {
+            switch rating {
+            case .again: drag = -700
+            // Juste au-delà du haut de l'écran : plus loin, l'écran resterait vide.
+            case .hard: lift = min(questionHeight + answerHeight, 900) + 130
+            case .good: drag = 700
+            }
+        } completion: { rate(rating) }
     }
 
     // MARK: Notes

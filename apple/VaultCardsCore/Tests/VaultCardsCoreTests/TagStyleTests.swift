@@ -112,8 +112,14 @@ final class AnswerTests: XCTestCase {
         XCTAssertEqual(AnswerText.display(" \n "), "")
     }
 
-    // Courte : 200 de haut, tout tient. Longue : 800 dans 400, il reste 394 à lire puis 369 à replier.
-    private let short = AnswerSlide(answer: 200, room: 400), long = AnswerSlide(answer: 800, room: 400)
+    /// Coins de rayon 32, couches d'au moins 72 de haut : entre les coins du bas et ceux du haut, rien ne dépasse.
+    func testALayerStartsWhereTheOneAboveIsFullWidth() {
+        XCTAssertGreaterThanOrEqual(AnswerSlide.tuck, 32)
+        XCTAssertLessThanOrEqual(AnswerSlide.tuck, 72 - 32)
+    }
+
+    // Courte : 210 de haut, tout tient. Longue : 810 dans 400, il reste 394 à lire puis 369 à replier.
+    private let short = AnswerSlide(answer: 210, room: 400), long = AnswerSlide(answer: 810, room: 400)
 
     func testBounds() {
         XCTAssertEqual(short.folded, 163)

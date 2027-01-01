@@ -6,8 +6,8 @@ import Foundation
 public struct AnswerSlide: Equatable, Sendable {
     /// Ce qui dépasse sous la question quand la réponse est repliée.
     public static let peek = 11.0
-    /// La réponse commence cachée sous le bas arrondi de la question.
-    public static let tuck = 26.0
+    /// La réponse commence cachée sous la question, là où celle-ci a encore toute sa largeur : sinon les bords dépassent.
+    public static let tuck = 36.0
     /// Au-delà, le doigt glisse ; en deçà, il touche.
     public static let tapDistance = 6.0
     /// Doigt immobile plus longtemps : aucun élan.

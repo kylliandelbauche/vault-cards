@@ -51,8 +51,8 @@ struct Strata: Equatable {
     static let shadow = dynamic(RGB(0x0F1432), RGB(0x000000)).opacity(0.2)
 
     static let radius: CGFloat = 32
-    /// Une couche glisse sous la précédente.
-    static let overlap: CGFloat = 26
+    /// Une couche glisse sous la précédente, jusqu'au-dessus de ses coins ronds.
+    static let overlap: CGFloat = AnswerSlide.tuck
     static let gutter: CGFloat = 16
     static let maxWidth: CGFloat = 560
 }
@@ -79,11 +79,12 @@ struct StrataStack<Content: View>: View {
 }
 
 extension View {
-    /// Couche d'une pile. `depth` 0 : au-dessus, coins ronds partout.
+    /// Couche d'une pile. `depth` 0 : au-dessus, coins ronds partout. Arcs simples : un coin continu courberait au-delà
+    /// de `overlap`, et la couche du dessous dépasserait.
     func stratum(_ depth: Int, fill: Color) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: depth == 0 ? Strata.radius : 0,
                                            bottomLeadingRadius: Strata.radius, bottomTrailingRadius: Strata.radius,
-                                           topTrailingRadius: depth == 0 ? Strata.radius : 0)
+                                           topTrailingRadius: depth == 0 ? Strata.radius : 0, style: .circular)
         return self
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, depth == 0 ? 0 : Strata.overlap)

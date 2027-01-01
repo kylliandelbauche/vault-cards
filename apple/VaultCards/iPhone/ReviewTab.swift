@@ -64,7 +64,7 @@ struct ReviewTab: View {
         ZStack {
             strata.page.ignoresSafeArea().animation(.smooth(duration: 0.4), value: strata)
             VStack(spacing: Space.l) {
-                header.zIndex(1)
+                header
                 if let item = queue.first {
                     ReviewCard(item: item, opened: reopened == item.card.id) {
                         scope = ReviewScope(tags: [$0])

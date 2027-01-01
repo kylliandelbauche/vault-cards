@@ -172,6 +172,7 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
   toucher l'ouvre, glisser vers le haut la fait défiler sous la question puis la replie. Règles dans
   `AnswerSlide.swift`.
 - Noter : trois boutons, ou un glissement à gauche « À revoir », à droite « Très bien », réponse ouverte.
+  La carte part dans ce sens ; le bouton « Moyen » la fait partir vers le haut. La suivante apparaît d'un seul bloc.
 - « 3 sur 23 » compte les cartes sorties de la file. Une carte notée « À revoir » y reste et n'avance pas ce compte.
 - ↶ annule la dernière note, jusqu'à la note suivante ou à la sortie de l'écran, bilan compris. Pendant ce temps, la
   note n'est pas écrite dans le journal, qui est en ajout seul. La carte revient réponse ouverte.
