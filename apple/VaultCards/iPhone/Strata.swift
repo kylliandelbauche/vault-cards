@@ -51,7 +51,6 @@ struct Strata: Equatable {
     static let muted = dynamic(RGB(0x55555C), RGB(0xA9ABB4))
     static let error = dynamic(RGB(0xB3122E), RGB(0xFF8A8A))
     static let shadow = dynamic(RGB(0x0F1432), RGB(0x000000)).opacity(0.2)
-    static let liftedShadow = dynamic(RGB(0x0F1432), RGB(0x000000)).opacity(0.36)
 
     static let radius: CGFloat = 32
     /// Une couche glisse sous la précédente, jusqu'au-dessus de ses coins ronds.
@@ -84,8 +83,7 @@ struct StrataStack<Content: View>: View {
 extension View {
     /// Couche d'une pile. `depth` 0 : au-dessus, coins ronds partout. Arcs simples : un coin continu courberait au-delà
     /// de `overlap`, et la couche du dessous dépasserait.
-    /// `rise` : ce que la couche ajoute en haut, sous la précédente, quand elle descend. `lifted` : ombre renforcée.
-    func stratum(_ depth: Int, fill: Color, rise: CGFloat = 0, lifted: Bool = false) -> some View {
+    func stratum(_ depth: Int, fill: Color) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: depth == 0 ? Strata.radius : 0,
                                            bottomLeadingRadius: Strata.radius, bottomTrailingRadius: Strata.radius,
                                            topTrailingRadius: depth == 0 ? Strata.radius : 0, style: .circular)
@@ -93,8 +91,7 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, depth == 0 ? 0 : Strata.overlap)
             .background {
-                shape.fill(fill).shadow(color: lifted ? Strata.liftedShadow : Strata.shadow, radius: lifted ? 12 : 7, y: lifted ? 12 : 8)
-                    .padding(.top, depth == 0 ? 0 : -rise)
+                shape.fill(fill).shadow(color: Strata.shadow, radius: 7, y: 8)
             }
             .contentShape(shape)
             .zIndex(-Double(depth))

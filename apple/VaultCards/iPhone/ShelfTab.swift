@@ -15,13 +15,23 @@ struct ShelfTab: View {
     @Environment(\.tagBook) private var book
     @State private var searching = false
     @State private var query = ""
-    @State private var drawer = PulledBand()
+    @State private var motion = ShelfMotion()
+    @State private var bar: CGFloat = 0
+    /// Hauteur de la barre du bas, que la liste traverse.
+    @State private var under: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 header
                 shelf
+            }
+            .background {
+                // Haut de la barre du bas. Le clavier ne compte pas : ouvrir la recherche ne déplace pas la pile.
+                Color.clear.onGeometryChange(for: [CGFloat].self) { [$0.frame(in: .global).maxY, $0.safeAreaInsets.bottom] }
+                    action: { (bar, under) = ($0[0], $0[1]) }
+                    .ignoresSafeArea(.keyboard)
             }
             .overlay(alignment: .bottom) { NoticeBubble() }
             .background(Strata.shelf.ignoresSafeArea())
@@ -67,6 +77,9 @@ struct ShelfTab: View {
         let tags = Tags.shelf(tagCounts(all, history, now: now), styles: book.styles).filter { Tags.matches($0.name, query) }
         let untagged = query.isEmpty ? all.filter { $0.displayTags.isEmpty } : []
         let found = query.isEmpty ? [] : MyCards.filter(MyCards.index(all).cards, query: query, document: nil).map(\.card.id)
+        let bands = motion.line(up: tags.map(\.name))
+        // La pile passerait sur les cartes trouvées.
+        let piles = found.isEmpty
         // Un seul titre pour tous les nombres. Il reste en place, les bandes s'effacent dessous.
         if !tags.isEmpty || !untagged.isEmpty {
             Text("À réviser").font(.footnote.weight(.semibold)).foregroundStyle(Strata.muted)
@@ -86,12 +99,13 @@ struct ShelfTab: View {
                     }
                     .buttonStyle(.plain)
                 }
-                LazyVStack(spacing: -Strata.overlap) {
+                // Pas de `LazyVStack` : la pile du bas montre des bandes dont la place est encore sous l'écran.
+                VStack(spacing: -Strata.overlap) {
                     ForEach(Array(tags.enumerated()), id: \.element.name) { index, tag in
                         let style = book.style(tag.name)
                         NavigationLink(value: Deck.tag(tag.name)) {
                             Band(style: style, look: .onBand, total: tag.total, today: tag.today)
-                                .modifier(Pullable(index: index, fill: style.strata.band, pulled: drawer))
+                                .modifier(Elastic(index: index, fill: style.strata.band, band: bands[index], motion: motion))
                         }
                         .buttonStyle(.plain)
                         .zIndex(-Double(index))
@@ -103,12 +117,25 @@ struct ShelfTab: View {
                 }
                 if tags.isEmpty && untagged.isEmpty && found.isEmpty { empty }
             }
-            .padding(.horizontal, Strata.gutter).padding(.top, Space.s).padding(.bottom, Space.xxl)
+            .padding(.horizontal, Strata.gutter).padding(.top, Space.s)
+            .padding(.bottom, under + (piles ? ShelfMotion.pile + 14 : Space.l))
             .column()
+            .coordinateSpace(.named(ShelfMotion.space))
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { motion.scrolled(to: $1) }
+        .gesture(FingerHeight { motion.finger = $0 })
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { motion.top = $0 }
+        .onChange(of: Setup(bar: bar, piles: piles, calm: reduceMotion, tags: tags.map(\.name)), initial: true) { _, now in
+            (motion.bar, motion.piles, motion.calm) = (now.bar, now.piles, now.calm)
+            motion.wake()
         }
         .scrollDismissesKeyboard(.immediately)
         .faded(start: 62)
         .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private struct Setup: Equatable {
+        let bar: CGFloat, piles: Bool, calm: Bool, tags: [String]
     }
 
     private var empty: some View {
@@ -122,42 +149,161 @@ struct ShelfTab: View {
     }
 }
 
-/// Bande tirée par le doigt qui fait défiler. À part de l'écran : seules les bandes visibles se redessinent.
-@MainActor @Observable private final class PulledBand {
-    var index: Int?
-}
+/// Mouvement d'une bande. Chaque bande lit le sien : l'écran ne se redessine pas pendant le défilement.
+@MainActor @Observable private final class BandMotion {
+    /// Retard sur le défilement, plus l'écartement quand on tire au-delà du haut.
+    fileprivate(set) var shift: CGFloat = 0
+    /// Contenu de la bande, effacé quand il n'en reste qu'un bord de couleur.
+    fileprivate(set) var opacity = 1.0
+    /// Sous la pile : cachée, sinon les ombres s'additionnent.
+    fileprivate(set) var hidden = false
+    @ObservationIgnored var frame = CGRect.zero
+    @ObservationIgnored var lag = Spring()
 
-/// Effet « Tiroir » : la bande sous le doigt et les suivantes descendent pendant le défilement, puis reviennent.
-private struct Pullable: ViewModifier {
-    let index: Int
-    let fill: Color
-    let pulled: PulledBand
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Ressort d'Apple, avancé à la main par pas de 4 ms : sa vitesse est gardée quand le défilement le pousse.
+    struct Spring {
+        var value: CGFloat = 0
+        var velocity: CGFloat = 0
 
-    private static let distance: CGFloat = 16
-
-    func body(content: Content) -> some View {
-        let lifted = pulled.index == index
-        let moves = !reduceMotion && pulled.index.map { index >= $0 } ?? false
-        content
-            .stratum(index, fill: fill, rise: moves && lifted ? Self.distance : 0, lifted: lifted)
-            .offset(y: moves ? Self.distance : 0)
-            .gesture(ScrollingTouch { scrolling in
-                withAnimation(scrolling ? .timingCurve(0.2, 0.8, 0.3, 1, duration: 0.2) : .timingCurve(0.3, 1.45, 0.5, 1, duration: 0.5)) {
-                    pulled.index = scrolling ? index : nil
-                }
-            })
+        /// Vrai tant qu'il bouge.
+        mutating func step(to target: CGFloat, duration: CGFloat, bounce: CGFloat, _ time: CGFloat) -> Bool {
+            let stiffness = pow(2 * .pi / duration, 2), damping = 4 * .pi * (1 - bounce) / duration
+            var left = time
+            while left > 0 {
+                let dt = min(left, 0.004)
+                velocity += (stiffness * (target - value) - damping * velocity) * dt
+                value += velocity * dt
+                left -= dt
+            }
+            if abs(target - value) > 0.05 || abs(velocity) > 0.5 { return true }
+            (value, velocity) = (target, 0)
+            return false
+        }
     }
 }
 
-/// Suit le doigt sans gêner le défilement ni le toucher : vrai après 6 points vers le haut ou le bas, faux au lever.
-private struct ScrollingTouch: UIGestureRecognizerRepresentable {
-    let changed: (Bool) -> Void
+/// « Élastique + pile » : plus une bande est loin du doigt, plus elle suit en retard. En bas, les suivantes s'empilent.
+@MainActor @Observable private final class ShelfMotion: NSObject {
+    nonisolated static let space = "shelf"
+    /// Hauteur de la pile au repos.
+    nonisolated static let pile: CGFloat = 64
+
+    /// Bas de la dernière bande entière. La pile finit 14 points au-dessus de la barre.
+    private(set) var limit = CGFloat.infinity
+    /// Hauteur de la pile, avec le souffle du défilement.
+    private(set) var depth = ShelfMotion.pile
+
+    /// Haut de la liste et haut de la barre du bas, à l'écran.
+    @ObservationIgnored var top: CGFloat = 0 { didSet { wake() } }
+    @ObservationIgnored var bar: CGFloat = 0
+    @ObservationIgnored var piles = true
+    /// Réduire les animations : la pile reste, elle ne dépend que de la position.
+    @ObservationIgnored var calm = false
+    /// Hauteur du doigt dans la liste, gardée après le lever.
+    @ObservationIgnored var finger: CGFloat = 200
+    @ObservationIgnored private var scroll: CGFloat = 0
+    @ObservationIgnored private var last: CGFloat = 0
+    @ObservationIgnored private var breath = BandMotion.Spring()
+    @ObservationIgnored private var all: [String: BandMotion] = [:]
+    @ObservationIgnored private var bands: [BandMotion] = []
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var time: CFTimeInterval = 0
+
+    func line(up tags: [String]) -> [BandMotion] {
+        bands = tags.map { tag in
+            if let band = all[tag] { return band }
+            let band = BandMotion()
+            all[tag] = band
+            return band
+        }
+        return bands
+    }
+
+    func scrolled(to scroll: CGFloat) {
+        self.scroll = scroll
+        wake()
+    }
+
+    func wake() {
+        guard link == nil else { return }
+        time = 0
+        link = CADisplayLink(target: self, selector: #selector(tick))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    /// Place d'une bande sous la limite : de plus en plus serrée.
+    nonisolated static func piled(_ y: CGFloat, limit: CGFloat, depth: CGFloat) -> CGFloat {
+        y > limit ? limit + depth * (1 - exp(-(y - limit) / depth)) : y
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let dt = time == 0 ? 1 / 60 : min(0.034, link.timestamp - time)
+        time = link.timestamp
+        let moved = scroll - last
+        last = scroll
+        var busy = moved != 0
+
+        let bottom = piles && bar > top ? bar - top - Self.pile - 14 : .infinity
+        if limit != bottom { limit = bottom }
+        busy = breath.step(to: calm ? 0 : min(22, max(-22, moved / dt / 90)), duration: 0.45, bounce: 0.3, dt) || busy
+        if depth != Self.pile + breath.value { depth = Self.pile + breath.value }
+
+        var above = -CGFloat.infinity
+        for (index, band) in bands.enumerated() {
+            let rest = band.frame.maxY - scroll
+            if calm || rest < -200 || rest > bar - top + 400 {
+                band.lag = .init()
+            } else {
+                let half = (band.frame.height - (index == 0 ? 0 : Strata.overlap)) / 2
+                let part = min(0.5, abs(rest - half - finger) / 1_500)
+                band.lag.value += min(2_600 * dt, max(-2_600 * dt, moved)) * part
+                busy = band.lag.step(to: 0, duration: 0.5, bounce: 0.22, dt) || busy
+            }
+            let shift = band.lag.value + (calm ? 0 : max(0, -scroll) * CGFloat(min(index, 12)) * 0.07)
+            if band.shift != shift { band.shift = shift }
+            let y = Self.piled(rest + shift, limit: limit, depth: depth), gap = y - above
+            above = y
+            let opacity = y > limit && index > 0 ? min(1, max(0, (gap - 34) / 24)) : 1
+            if band.opacity != opacity { band.opacity = opacity }
+            let hidden = y > limit && index > 0 && gap < 3
+            if band.hidden != hidden { band.hidden = hidden }
+        }
+        if !busy {
+            self.link?.invalidate()
+            self.link = nil
+        }
+    }
+}
+
+private struct Elastic: ViewModifier {
+    let index: Int
+    let fill: Color
+    let band: BandMotion
+    let motion: ShelfMotion
+
+    func body(content: Content) -> some View {
+        let (shift, limit, depth) = (band.shift, motion.limit, motion.depth)
+        content
+            .opacity(band.opacity)
+            .stratum(index, fill: fill)
+            .opacity(band.hidden ? 0 : 1)
+            // Calculé avec la position du moment : la pile ne tremble pas pendant le défilement.
+            .visualEffect { view, place in
+                let y = place.frame(in: .scrollView(axis: .vertical)).maxY
+                return view.offset(y: ShelfMotion.piled(y + shift, limit: limit, depth: depth) - y)
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ShelfMotion.space)) } action: {
+                band.frame = $0
+                motion.wake()
+            }
+    }
+}
+
+/// Hauteur du doigt dans la liste, sans gêner le défilement ni le toucher.
+private struct FingerHeight: UIGestureRecognizerRepresentable {
+    let moved: (CGFloat) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var start: CGFloat = 0
-        var scrolling = false
-
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
@@ -174,18 +320,7 @@ private struct ScrollingTouch: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ touch: UILongPressGestureRecognizer, context: Context) {
-        let state = context.coordinator, y = touch.location(in: nil).y
-        switch touch.state {
-        case .began: state.start = y
-        case .changed:
-            guard !state.scrolling, abs(y - state.start) > 6 else { return }
-            state.scrolling = true
-            changed(true)
-        default:
-            guard state.scrolling else { return }
-            state.scrolling = false
-            changed(false)
-        }
+        if touch.state == .began || touch.state == .changed { moved(context.converter.localLocation.y) }
     }
 }
 
