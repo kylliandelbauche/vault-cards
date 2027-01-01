@@ -127,16 +127,16 @@ révisions comptent, rien n'est perdu.
   sinon le nom du fichier), et `source_path` est le nom du fichier.
 - L'app appelle le service d'IA en HTTP, avec un même schéma JSON pour tous : `title`, `cards` (`front`, `back`, `tags`)
   et `unreadable` (numéros des photos illisibles). Le cœur sait parler à Claude, OpenAI, Mistral et OpenRouter
-  (`AIService.swift`). Seul Claude est proposé dans l'interface pour l'instant, avec `claude-opus-5-5`, l'effort `medium`
-  et le repli côté serveur `fallbacks: "default"`.
+  (`AIService.swift`). Sur iPhone, chaque service a sa clé, son modèle et son accord. Le Mac, en pause, ne propose que Claude.
+  Pour Claude : `claude-opus-5-5` conseillé, l'effort `medium` et le repli côté serveur `fallbacks: "default"`.
 - La réponse n'est lue que si l'IA s'est arrêtée normalement. Un JSON qui ne suit pas le schéma est redemandé une fois ;
   une réponse coupée ou un refus, jamais.
 - Dix messages d'erreur, les mêmes pour tous les services (`AIFailure.swift`), choisis d'après le statut et les codes
   documentés. Le texte brut du service n'est jamais affiché.
 - Les règles de rédaction et de tags sont celles de `skill/flashcards/SKILL.md`. Le prompt reçoit les tags existants
   et les questions déjà posées pour cette note.
-- La note est passée entre balises `<note>`, comme de la donnée. Une note vide ou trop longue est refusée, jamais
-  tronquée en silence.
+- Un document est passé entre balises `<document>`, numéroté, comme de la donnée. Chaque carte rend le numéro du document
+  ou de la photo dont elle vient. Un document vide ou trop long est refusé, jamais tronqué en silence.
 - Les propositions sont filtrées avant d'être gardées : question de 1 à 500 caractères, réponse de 1 à 1500, tags
   valides (aucun n'est obligatoire, pas de maximum), pas de doublon de question, 50 cartes au plus.
 
@@ -155,6 +155,7 @@ révisions comptent, rien n'est perdu.
   la dictée du clavier.
 - Pas de question déjà posée envoyée (pas de note d'origine) ; une proposition identique à une carte existante est
   écartée sur l'appareil.
+- Sur iPhone, l'origine affichée est « Texte collé », « Photo » ou le titre du document.
 - Différence avec la PWA : pas de bucket ni de file d'attente, l'envoi est immédiat depuis l'appareil.
 
 ## iPhone : direction « Strates » (mise à jour du 2026-12-31)
@@ -212,7 +213,22 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 ### À trier
 
-Les cartes proposées par l'IA, une par une. Jeter, Modifier ou Garder, avec les mêmes gestes.
+Les cartes proposées par l'IA, une par une. Jeter, Modifier ou Garder, avec les mêmes gestes. « Tout garder » n'a pas
+d'alerte : ↶ annule le dernier geste. Ce geste n'est enregistré qu'au suivant, à la fermeture ou quand l'app passe en
+arrière-plan, parce qu'une carte acceptée ne redevient jamais un brouillon. À la fin : « C'est trié », les totaux et « Réviser ».
+
+### Avec l'IA
+
+- Un texte, jusqu'à 10 photos, ou des documents Markdown et texte. Jamais mélangés. Les tags choisis vont à toutes les cartes.
+- Une ligne dit qui crée les cartes ; la toucher ouvre « Qui crée les cartes ? ». Au premier envoi vers un service, une alerte
+  demande l'accord. L'IA d'Apple n'envoie rien : elle lit un texte, une photo ou un document à la fois. Le texte des photos
+  est lu par Vision sur l'appareil.
+- Pendant la création, on peut réviser ou quitter l'app : « Création… » remplace le compteur, un message en bas dit la fin,
+  une notification aussi hors de l'app. À partir d'iOS 26, `BGContinuedProcessingTask` garde la création en vie.
+- Le contenu est enregistré sur l'appareil avant l'envoi (Application Support, hors sauvegarde, jamais synchronisé) et effacé
+  après un succès. App fermée pendant la création : « Création arrêtée » et « Reprendre ».
+- Une erreur remplace la ligne de l'IA par une carte à deux boutons, sans rien perdre. Une photo illisible est entourée en
+  rouge ; seule la photo changée est renvoyée.
 
 ## Tags et clavier (après la v1)
 
@@ -269,8 +285,9 @@ Les valeurs communes sont dans `Design.swift`.
   « Enregistrer » reste pour l'instant inactif tant qu'il manque quelque chose, et une phrase dit quoi.
 - Erreur d'une action : bandeau près du bouton, affiché tant qu'il est utile. Jamais dans une notification brève.
 - Réussite : notification brève, en bas sur iPhone, en haut sur Mac. Après une suppression, elle propose « Annuler ».
-- Alerte bloquante : seulement si des données peuvent être perdues.
-- Envoi à l'IA : annoncé sous le bouton « Créer les brouillons », sans alerte supplémentaire.
+- Alerte bloquante : si des données peuvent être perdues, pour l'accord avant un premier envoi à un service d'IA, pour un texte
+  trop long pour l'IA d'Apple, ou si iOS bloque l'appareil photo ou le micro.
+- Envoi à l'IA sur Mac : annoncé sous le bouton « Créer les brouillons », sans alerte.
 - Les écrans doivent rester lisibles en mode sombre et en très grand texte.
 
 ## Sécurité et confidentialité
