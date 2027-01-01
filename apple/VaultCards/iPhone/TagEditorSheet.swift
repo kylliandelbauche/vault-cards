@@ -341,10 +341,11 @@ struct TagEditorSheet: View {
 struct FieldOutline: ViewModifier {
     let color: Color?
     var radius: CGFloat = 28
+    var style = RoundedCornerStyle.continuous
 
     func body(content: Content) -> some View {
         content.overlay {
-            if let color { RoundedRectangle(cornerRadius: radius).strokeBorder(color, lineWidth: 2.5).allowsHitTesting(false) }
+            if let color { RoundedRectangle(cornerRadius: radius, style: style).strokeBorder(color, lineWidth: 2.5).allowsHitTesting(false) }
         }
     }
 }

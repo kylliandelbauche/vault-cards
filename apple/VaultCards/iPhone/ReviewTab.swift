@@ -197,7 +197,6 @@ struct ReviewTab: View {
         try? context.save()
         let history = allReviews().filter { $0.cardId == item.card.id }
         let after = afterRating(queue, rating: rating, cardHistory: history)
-        finished += queue.count - after.count
         if after.contains(where: { $0.card.id == item.card.id }) {
             lapsed.insert(item.card.id)
         } else {
@@ -206,6 +205,8 @@ struct ReviewTab: View {
         tally.add(rating)
         reopened = nil
         withAnimation(.smooth) {
+            // Avec la file : sinon « 2 sur 11 » s'affiche un instant avant « 2 sur 10 ».
+            finished += queue.count - after.count
             queue = after
             undo = before
         }

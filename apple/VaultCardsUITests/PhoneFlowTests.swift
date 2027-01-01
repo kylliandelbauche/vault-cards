@@ -367,7 +367,10 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertLessThanOrEqual(bubble("Écris la question.").frame.maxY, app.staticTexts["Tag"].frame.minY)
         tap("Fermer le clavier")
         tap("Avec l'IA")
+        // Clavier ouvert, la bulle couvrirait « Fichier » : il se ferme.
+        app.textFields["Texte à envoyer à l’IA"].tap()
         tap("Créer les cartes")
+        XCTAssertFalse(bubble("Ajoute un texte.").frame.intersects(app.buttons["Fichier"].frame))
         let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Anthropic recevra'")).firstMatch
         XCTAssertLessThanOrEqual(bubble("Ajoute un texte.").frame.maxY, notice.frame.minY)
     }

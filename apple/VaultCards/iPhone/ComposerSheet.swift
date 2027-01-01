@@ -128,6 +128,7 @@ struct ComposerSheet: View {
         .padding(24)
         .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
         .stratum(0, fill: Strata.top)
+        .modifier(FieldOutline(color: nothingToSend ? Strata.error : nil, radius: Strata.radius, style: .circular))
         HStack(spacing: Space.s) {
             source("Photo", "photo") { pickingPhoto = true }
             source("Fichier", "doc") { importing = true }
@@ -226,11 +227,11 @@ struct ComposerSheet: View {
     }
 
     private func generate() {
+        pasting = false
         guard gen.ready else {
             nothingToSend = true
             return
         }
-        pasting = false
         Task {
             let count = await gen.generate(context, sync, tags: tags)
             aiKey.refresh()
