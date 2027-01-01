@@ -336,6 +336,67 @@ final class PhoneFlowTests: XCTestCase {
         see("2 cartes")
     }
 
+    func testLeavingAChangedTagAsksFirst() {
+        launch("-demo")
+        openDeck("Europe")
+        tap("Modifier le tag")
+        tap("Fermer")
+        XCTAssertTrue(app.buttons["Enregistrer"].waitForNonExistence(timeout: 5), "Rien n'a changé : pas de question")
+        tap("Modifier le tag")
+        tap("Rose")
+        tap("Fermer")
+        see("Ils ne sont pas enregistrés.")
+        tap("Continuer à modifier")
+        XCTAssertTrue(app.buttons["Rose"].isSelected)
+        // Glisser la feuille vers le bas pose la même question.
+        let title = app.navigationBars["Modifier le tag"]
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 12)))
+        tap("Abandonner")
+        XCTAssertTrue(app.buttons["Enregistrer"].waitForNonExistence(timeout: 5))
+        tap("Modifier le tag")
+        XCTAssertTrue(app.buttons["Rose"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Rose"].isSelected)
+    }
+
+    func testAnErrorHidesNothing() {
+        launch("-demo", "-demo-key")
+        app.tabBars.buttons["Créer"].tap()
+        tap("À la main")
+        tap("Ajouter la carte")
+        XCTAssertLessThanOrEqual(bubble("Écris la question.").frame.maxY, app.staticTexts["Tag"].frame.minY)
+        tap("Fermer le clavier")
+        tap("Avec l'IA")
+        tap("Créer les cartes")
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Anthropic recevra'")).firstMatch
+        XCTAssertLessThanOrEqual(bubble("Ajoute un texte.").frame.maxY, notice.frame.minY)
+    }
+
+    func testChosenTagsStayAboveAListThatDoesNotMove() {
+        launch("-demo")
+        app.tabBars.buttons["Créer"].tap()
+        tap("À la main")
+        tap("Ajouter un tag")
+        see("Tu ne trouves pas ton tag ?")
+        let before = tagRow("Bac").frame
+        tagRow("Histoire").tap()
+        tagRow("Bac").tap()
+        XCTAssertTrue(app.buttons["Retirer Histoire"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Retirer Bac"].exists)
+        XCTAssertEqual(tagRow("Bac").frame, before)
+        tap("Retirer Histoire")
+        XCTAssertTrue(app.buttons["Retirer Histoire"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(tagRow("Histoire").isSelected)
+        tap("Terminé")
+        XCTAssertTrue(app.buttons["Retirer Bac"].waitForExistence(timeout: 5))
+    }
+
+    private func bubble(_ text: String) -> XCUIElement {
+        let element = app.staticTexts[text]
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
+        return element
+    }
+
     private var removeButtons: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Retirer '")) }
 
     private func tagRow(_ tag: String) -> XCUIElement {

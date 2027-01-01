@@ -77,7 +77,7 @@ struct ReviewCard: View {
                     .simultaneousGesture(gesture(slide))
             }
             .overlay(alignment: .bottom) { NoticeBubble() }
-            // Au-dessus des boutons : une carte notée passe devant l'en-tête, pas derrière.
+            // Au-dessus aussi : une carte notée passe derrière ces boutons.
             bar.zIndex(1)
         }
         .onAppear { withAnimation(.smooth) { appeared = true } }

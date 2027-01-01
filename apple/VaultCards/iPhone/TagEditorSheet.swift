@@ -46,6 +46,7 @@ struct TagEditorSheet: View {
     @State private var problem: String?
     @State private var choosing: Choice?
     @State private var deleting = false
+    @State private var leaving = false
     @FocusState private var typing: Field?
 
     /// Nouveau tag, depuis le nom cherché. `saved` reçoit son nom définitif.
@@ -74,6 +75,12 @@ struct TagEditorSheet: View {
 
     private var draft: TagStyle { TagStyle(name: Tags.normalize(name), icon: mark.icon, color: color) }
 
+    /// Un tag existant a un réglage pas encore enregistré.
+    private var changed: Bool {
+        guard let original else { return false }
+        return (draft.name, draft.icon, draft.color) != (original.name, original.mark.icon, original.color)
+    }
+
     private var holders: Int {
         guard let original else { return 0 }
         return cards.filter { $0.deletedAt == nil && $0.card.hasTag(original.name) }.count
@@ -82,7 +89,7 @@ struct TagEditorSheet: View {
     var body: some View {
         let strata = Strata(draft.tint)
         StrataSheet(title: original == nil ? "Nouveau tag" : "Modifier le tag", page: strata.page,
-                    fixed: !typeSize.isAccessibilitySize, close: { dismiss() }) {
+                    fixed: !typeSize.isAccessibilitySize, close: { if changed { leaving = true } else { dismiss() } }) {
             HStack(spacing: Space.m) {
                 preview
                 nameField(strata)
@@ -98,6 +105,10 @@ struct TagEditorSheet: View {
                 .modifier(ErrorBubble(text: problem))
         }
         .onAppear(perform: fillColors)
+        .interactiveDismissDisabled(changed)
+        .background(DismissAttempt { leaving = true })
+        .modifier(AbandonAlert(title: "Abandonner tes changements ?", message: "Ils ne sont pas enregistrés.",
+                               stay: "Continuer à modifier", isPresented: $leaving) { dismiss() })
         .onChange(of: name) { _, now in
             problem = nil
             let line = now.replacingOccurrences(of: "\n", with: "")

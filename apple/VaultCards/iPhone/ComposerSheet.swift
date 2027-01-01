@@ -60,15 +60,19 @@ struct ComposerSheet: View {
             }
         } footer: {
             if !usesAI {
-                TagBlock(tags: $tags)
-                // En écrivant la question, le bouton passe à la réponse ; ensuite il ajoute la carte.
-                InkButton(title: focus == .front ? "Suivant" : "Ajouter la carte", action: focus == .front ? next : add)
-                    .modifier(ErrorBubble(text: failure ?? error.map(CardForm.message)))
+                VStack(spacing: Space.m) {
+                    TagBlock(tags: $tags)
+                    // En écrivant la question, le bouton passe à la réponse ; ensuite il ajoute la carte.
+                    InkButton(title: focus == .front ? "Suivant" : "Ajouter la carte", action: focus == .front ? next : add)
+                }
+                .modifier(ErrorBubble(text: failure ?? error.map(CardForm.message)))
             } else if aiKey.hasKey {
-                Text(footnote).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                InkButton(title: gen.working ? "Création en cours…" : "Créer les cartes", busy: gen.working, action: generate)
-                    .disabled(gen.busy)
-                    .modifier(ErrorBubble(text: nothingToSend ? "Ajoute un texte." : nil))
+                VStack(spacing: Space.m) {
+                    Text(footnote).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    InkButton(title: gen.working ? "Création en cours…" : "Créer les cartes", busy: gen.working, action: generate)
+                        .disabled(gen.busy)
+                }
+                .modifier(ErrorBubble(text: nothingToSend ? "Ajoute un texte." : nil))
             }
         }
         .onAppear(perform: start)

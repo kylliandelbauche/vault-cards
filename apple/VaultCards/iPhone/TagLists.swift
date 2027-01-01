@@ -222,7 +222,7 @@ struct CardTagsSheet: View {
         let first = known.isEmpty && query.isEmpty
         StrataSheet(title: "Tags de la carte", close: { dismiss() }) {
             SearchField(prompt: "Chercher ou créer un tag", query: $query)
-            Text("Tu ne trouves pas ton tag ? Écris son nom pour le créer.").font(.footnote).padding(.horizontal, 6)
+            chosen
         } content: {
             if first {
                 StrataLabel("Idées pour commencer")
@@ -275,6 +275,30 @@ struct CardTagsSheet: View {
                 if next != tags { tags = next }
             }
         }
+    }
+
+    /// Les tags choisis, le principal d'abord. La place est toujours réservée : cocher ne déplace pas la liste.
+    private var chosen: some View {
+        Group {
+            if selection.selected.isEmpty {
+                Text("Tu ne trouves pas ton tag ? Écris son nom pour le créer.").font(.subheadline).foregroundStyle(Strata.muted)
+                    .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Space.s) {
+                        ForEach(Array(selection.ordered.enumerated()), id: \.element) { index, name in
+                            TagBubble(style: book.style(name), look: index == 0 ? .main : .added, remove: {
+                                withAnimation(.smooth) { selection.toggle(name) }
+                            })
+                        }
+                    }
+                    .padding(.vertical, 10)
+                }
+                .faded(.horizontal)
+                .padding(.vertical, -10)
+            }
+        }
+        .frame(minHeight: 44)
     }
 
     private func row(_ tag: TagChoice, detail: String) -> some View {

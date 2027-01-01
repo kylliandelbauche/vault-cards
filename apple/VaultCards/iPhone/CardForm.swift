@@ -71,9 +71,11 @@ struct EditCardSheet: View {
                     delete: remove) {
             CardFields(front: $front, back: $back, focus: $focus, error: $error, strata: strata)
         } footer: {
-            TagBlock(tags: $tags)
-            InkButton(title: "Enregistrer", action: save)
-                .modifier(ErrorBubble(text: failure ?? error.map(CardForm.message)))
+            VStack(spacing: Space.m) {
+                TagBlock(tags: $tags)
+                InkButton(title: "Enregistrer", action: save)
+            }
+            .modifier(ErrorBubble(text: failure ?? error.map(CardForm.message)))
         }
         .interactiveDismissDisabled(changed)
         .modifier(AbandonAlert(isPresented: $leaving) { dismiss() })
@@ -108,14 +110,56 @@ struct EditCardSheet: View {
 }
 
 struct AbandonAlert: ViewModifier {
+    var title = "Abandonner ce que tu as écrit ?"
+    var message: String?
+    var stay = "Continuer à écrire"
     @Binding var isPresented: Bool
     let leave: () -> Void
 
     func body(content: Content) -> some View {
-        content.alert("Abandonner ce que tu as écrit ?", isPresented: $isPresented) {
+        content.alert(title, isPresented: $isPresented) {
             Button("Abandonner", role: .destructive, action: leave)
-            Button("Continuer à écrire", role: .cancel) {}
+            Button(stay, role: .cancel) {}
+        } message: {
+            if let message { Text(message) }
         }
+    }
+}
+
+/// Prévient quand on tente de fermer, en la glissant, une feuille retenue par `interactiveDismissDisabled`. SwiftUI ne le
+/// signale pas : on écoute UIKit, en laissant passer tout le reste vers SwiftUI.
+struct DismissAttempt: UIViewControllerRepresentable {
+    let action: () -> Void
+
+    func makeUIViewController(context: Context) -> Listener { Listener() }
+
+    func updateUIViewController(_ listener: Listener, context: Context) { listener.relay.action = action }
+
+    final class Listener: UIViewController {
+        let relay = Relay()
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            var top: UIViewController = self
+            while let parent = top.parent { top = parent }
+            guard let sheet = top.presentationController, sheet.delegate !== relay else { return }
+            relay.next = sheet.delegate
+            sheet.delegate = relay
+        }
+    }
+
+    final class Relay: NSObject, UIAdaptivePresentationControllerDelegate {
+        var action: () -> Void = {}
+        weak var next: UIAdaptivePresentationControllerDelegate?
+
+        func presentationControllerDidAttemptToDismiss(_ controller: UIPresentationController) {
+            next?.presentationControllerDidAttemptToDismiss?(controller)
+            action()
+        }
+
+        override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || next?.responds(to: selector) == true }
+
+        override func forwardingTarget(for selector: Selector!) -> Any? { next }
     }
 }
 #endif

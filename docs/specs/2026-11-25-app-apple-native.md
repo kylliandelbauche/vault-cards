@@ -163,7 +163,7 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
   chacune glissée sous la précédente. Le verre est réservé à la barre d'onglets et aux boutons flottants. Un défilement
   s'efface du côté où il reste du contenu. Valeurs dans `Strata.swift`.
 - **Boutons** : jamais grisés. S'il manque quelque chose, le toucher affiche l'erreur dans une bulle au-dessus du
-  bouton, sans rien décaler. Une réussite s'affiche en bas, au-dessus des boutons, avec sa suite : « Annuler » ou
+  bouton et de ce qui y est collé (tags, note sur l'IA), sans rien décaler ni cacher. Une réussite s'affiche en bas, au-dessus des boutons, avec sa suite : « Annuler » ou
   « Créer une autre ».
 
 ### Réviser
@@ -172,7 +172,8 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
   toucher l'ouvre, glisser vers le haut la fait défiler sous la question puis la replie. Règles dans
   `AnswerSlide.swift`.
 - Noter : trois boutons, ou un glissement à gauche « À revoir », à droite « Très bien », réponse ouverte.
-  La carte part dans ce sens ; le bouton « Moyen » la fait partir vers le haut. La suivante apparaît d'un seul bloc.
+  La carte part dans ce sens ; le bouton « Moyen » la fait partir vers le haut. Elle passe
+  derrière les boutons. La suivante apparaît d'un seul bloc.
 - « 3 sur 23 » compte les cartes sorties de la file. Une carte notée « À revoir » y reste et n'avance pas ce compte.
 - ↶ annule la dernière note, jusqu'à la note suivante ou à la sortie de l'écran, bilan compris. Pendant ce temps, la
   note n'est pas écrite dans le journal, qui est en ajout seul. La carte revient réponse ouverte.
@@ -183,8 +184,13 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 - Une bande par tag, celles à réviser d'abord. Un seul titre, « À réviser », reste au-dessus des nombres. « Sans tag » est en tête quand de telles cartes existent. La recherche
   trouve les tags et les cartes.
+- Pendant le défilement, la bande sous le doigt et les suivantes descendent de 16 points (« Tiroir »), puis reviennent au
+  lever du doigt. Animations réduites : seule l'ombre change.
 - Un tag ouvert range ses cartes en quatre tiroirs : Maintenant, D'ici 7 jours, Plus tard, Nouvelles. Un seul est ouvert.
 - Tag : nom de 40 caractères au plus, 6 couleurs et les couleurs libres, puis icône, emoji ou texte de 1 à 3 caractères.
+- Fermer « Modifier le tag » avec un changement non enregistré demande confirmation, par ✕ ou en glissant la feuille.
+- « Tags de la carte » : les tags choisis restent sur une ligne fixe sous la recherche. La liste va de A à Z et ne bouge
+  pas quand on coche.
 - Fusionner et supprimer demandent toujours confirmation et s'annulent. Les cartes d'un tag supprimé peuvent recevoir un
   ou plusieurs autres tags, ou aucun.
 - Une carte peut n'avoir aucun tag ; il n'y a pas de maximum (5 pour les cartes proposées par l'IA). Le premier est le

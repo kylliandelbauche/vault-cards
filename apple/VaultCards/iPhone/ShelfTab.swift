@@ -15,6 +15,7 @@ struct ShelfTab: View {
     @Environment(\.tagBook) private var book
     @State private var searching = false
     @State private var query = ""
+    @State private var drawer = PulledBand()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -90,7 +91,7 @@ struct ShelfTab: View {
                         let style = book.style(tag.name)
                         NavigationLink(value: Deck.tag(tag.name)) {
                             Band(style: style, look: .onBand, total: tag.total, today: tag.today)
-                                .stratum(index, fill: style.strata.band)
+                                .modifier(Pullable(index: index, fill: style.strata.band, pulled: drawer))
                         }
                         .buttonStyle(.plain)
                         .zIndex(-Double(index))
@@ -118,6 +119,73 @@ struct ShelfTab: View {
         .padding(20)
         .stratum(0, fill: Strata.top)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Bande tirée par le doigt qui fait défiler. À part de l'écran : seules les bandes visibles se redessinent.
+@MainActor @Observable private final class PulledBand {
+    var index: Int?
+}
+
+/// Effet « Tiroir » : la bande sous le doigt et les suivantes descendent pendant le défilement, puis reviennent.
+private struct Pullable: ViewModifier {
+    let index: Int
+    let fill: Color
+    let pulled: PulledBand
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let distance: CGFloat = 16
+
+    func body(content: Content) -> some View {
+        let lifted = pulled.index == index
+        let moves = !reduceMotion && pulled.index.map { index >= $0 } ?? false
+        content
+            .stratum(index, fill: fill, rise: moves && lifted ? Self.distance : 0, lifted: lifted)
+            .offset(y: moves ? Self.distance : 0)
+            .gesture(ScrollingTouch { scrolling in
+                withAnimation(scrolling ? .timingCurve(0.2, 0.8, 0.3, 1, duration: 0.2) : .timingCurve(0.3, 1.45, 0.5, 1, duration: 0.5)) {
+                    pulled.index = scrolling ? index : nil
+                }
+            })
+    }
+}
+
+/// Suit le doigt sans gêner le défilement ni le toucher : vrai après 6 points vers le haut ou le bas, faux au lever.
+private struct ScrollingTouch: UIGestureRecognizerRepresentable {
+    let changed: (Bool) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start: CGFloat = 0
+        var scrolling = false
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let touch = UILongPressGestureRecognizer()
+        touch.minimumPressDuration = 0
+        touch.allowableMovement = .greatestFiniteMagnitude
+        touch.cancelsTouchesInView = false
+        touch.delaysTouchesEnded = false
+        touch.delegate = context.coordinator
+        return touch
+    }
+
+    func handleUIGestureRecognizerAction(_ touch: UILongPressGestureRecognizer, context: Context) {
+        let state = context.coordinator, y = touch.location(in: nil).y
+        switch touch.state {
+        case .began: state.start = y
+        case .changed:
+            guard !state.scrolling, abs(y - state.start) > 6 else { return }
+            state.scrolling = true
+            changed(true)
+        default:
+            guard state.scrolling else { return }
+            state.scrolling = false
+            changed(false)
+        }
     }
 }
 
