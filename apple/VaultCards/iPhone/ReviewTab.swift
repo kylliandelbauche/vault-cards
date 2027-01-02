@@ -69,7 +69,7 @@ struct ReviewTab: View {
 
     var body: some View {
         ZStack {
-            strata.page.ignoresSafeArea().animation(.smooth(duration: 0.4), value: strata)
+            WheelPage(strata: strata).ignoresSafeArea()
             VStack(spacing: Space.l) {
                 // Au-dessus : une carte notée passe derrière les boutons.
                 header.zIndex(1)

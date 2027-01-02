@@ -36,20 +36,41 @@ public struct RGB: Equatable, Hashable, Sendable {
     private static func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
     private static func gamma(_ v: Double) -> Double { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }
 
-    /// Même teinte, clarté et saturation OKLCH bornées. La saturation baisse encore si la couleur sort de l'écran.
-    /// Formules : https://bottosson.github.io/posts/oklab/
+    /// Même teinte, clarté et saturation OKLCH bornées.
     func bounded(lightness: ClosedRange<Double>, chroma: Double) -> RGB {
+        let (light, c, hue) = oklch
+        return Self.onScreen(min(lightness.upperBound, max(lightness.lowerBound, light)), min(chroma, c), hue)
+    }
+
+    /// Couleur entre celle-ci et `other`, « par la roue » : la teinte passe par l'arc le plus court, sans milieu gris.
+    /// Une couleur presque grise prend la teinte de l'autre. Règle « shorter » : https://www.w3.org/TR/css-color-4/#hue-shorter
+    public func wheel(to other: RGB, _ share: Double) -> RGB {
+        if share <= 0 { return self }
+        if share >= 1 { return other }
+        let (from, to) = (oklch, other.oklch)
+        let start = from.chroma < 0.03 ? to.hue : from.hue, end = to.chroma < 0.03 ? start : to.hue
+        var arc = end - start
+        if arc > .pi { arc -= 2 * .pi } else if arc < -.pi { arc += 2 * .pi }
+        return Self.onScreen(from.light + (to.light - from.light) * share, from.chroma + (to.chroma - from.chroma) * share,
+                             start + arc * share)
+    }
+
+    /// Clarté, saturation et teinte (en radians). Formules : https://bottosson.github.io/posts/oklab/
+    private var oklch: (light: Double, chroma: Double, hue: Double) {
         let (lr, lg, lb) = (Self.linear(r), Self.linear(g), Self.linear(b))
         let l = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
         let m = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
         let s = cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
-        let light = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
         let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
         let bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-        let target = min(lightness.upperBound, max(lightness.lowerBound, light)), hue = atan2(bb, a)
-        var c = min(chroma, hypot(a, bb))
+        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, hypot(a, bb), atan2(bb, a))
+    }
+
+    /// La saturation baisse tant que la couleur sort de l'écran.
+    private static func onScreen(_ light: Double, _ chroma: Double, _ hue: Double) -> RGB {
+        var c = chroma
         while true {
-            let color = Self.oklab(target, c * cos(hue), c * sin(hue))
+            let color = oklab(light, c * cos(hue), c * sin(hue))
             if c < 0.002 || [color.r, color.g, color.b].allSatisfy({ (-0.0005...1.0005).contains($0) }) {
                 return RGB(r: min(1, max(0, color.r)), g: min(1, max(0, color.g)), b: min(1, max(0, color.b)))
             }
@@ -86,5 +107,27 @@ public struct TagTint: Equatable, Hashable, Sendable {
     public init(custom: RGB) {
         base = custom.bounded(lightness: 0.76...0.90, chroma: 0.14)
         deep = custom.bounded(lightness: 0.30...0.50, chroma: 0.2)
+    }
+}
+
+/// Fond d'écran d'un tag. En sombre, la nuit teintée par `base` à hauteur de `share` ; sans tag, `share` vaut 0.
+public struct PageTone: Equatable, Sendable {
+    public let light: RGB
+    let base: RGB, share: Double
+    public static let night = RGB(0x101114)
+
+    public init(tag: RGB) { (light, base, share) = (tag, tag, 0.24) }
+    public init(neutral: RGB) { (light, base, share) = (neutral, Self.night, 0) }
+    private init(light: RGB, base: RGB, share: Double) { (self.light, self.base, self.share) = (light, base, share) }
+
+    public var dark: RGB { Self.night.mix(base, share) }
+
+    /// Passage par la roue. Entre un tag et « sans tag », la nuit garde la teinte du tag et s'éclaire ou s'éteint.
+    public func toward(_ other: PageTone, _ progress: Double) -> PageTone {
+        if progress <= 0 { return self }
+        if progress >= 1 { return other }
+        let (from, to) = (share == 0 ? other.base : base, other.share == 0 ? base : other.base)
+        return PageTone(light: light.wheel(to: other.light, progress), base: from.wheel(to: to, progress),
+                        share: share + (other.share - share) * progress)
     }
 }

@@ -15,14 +15,15 @@ struct Strata: Equatable {
     /// Sans tag : fond gris clair, celui de l'onglet « Cartes ».
     static let neutral = Strata()
 
-    private static let white = RGB(0xFFFFFF), night = RGB(0x101114), sheet = RGB(0x222328)
+    private static let white = RGB(0xFFFFFF), night = PageTone.night, sheet = RGB(0x222328)
 
     private static func dynamic(_ light: RGB, _ dark: RGB) -> Color {
         Color(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? dark : light) })
     }
 
     /// Fond d'écran. En sombre, la même couleur très assombrie.
-    var page: Color { isNeutral ? Self.shelf : Self.dynamic(tint.base, Self.night.mix(tint.base, 0.24)) }
+    var page: Color { Self.dynamic(tone.light, tone.dark) }
+    var tone: PageTone { isNeutral ? PageTone(neutral: RGB(0xECEEF2)) : PageTone(tag: tint.base) }
 
     /// Bande d'un tag dans « Cartes ».
     var band: Color { Self.dynamic(tint.base, Self.night.mix(tint.base, 0.42)) }
@@ -448,4 +449,54 @@ func highlighted(_ text: String, _ query: String) -> AttributedString {
 }
 
 func cardCount(_ count: Int) -> String { "\(count) carte\(count > 1 ? "s" : "")" }
+/// Fond qui change de couleur « par la roue ». SwiftUI mélange deux `Color` en ligne droite, avec un milieu grisâtre :
+/// ici c'est un avancement qui s'anime, et la couleur est calculée à chaque image.
+struct WheelPage: View {
+    let strata: Strata
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var from: PageTone
+    @State private var to: PageTone
+    /// Avancement au départ du passage en cours, et à son arrivée. Il ne fait qu'augmenter.
+    @State private var start = 0.0
+    @State private var end = 1.0
+    @State private var screen = Screen()
+
+    init(strata: Strata) {
+        self.strata = strata
+        _from = State(initialValue: strata.tone)
+        _to = State(initialValue: strata.tone)
+    }
+
+    var body: some View {
+        Fill(from: from, to: to, start: start, end: end, at: end, screen: screen)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: end)
+            .onChange(of: strata) { _, new in
+                // Une carte arrive avant la fin : on repart de la couleur affichée.
+                (from, start, to, end) = (screen.tone ?? to, screen.at, new.tone, end + 1)
+            }
+    }
+
+    /// Ce qui est affiché en ce moment.
+    private final class Screen {
+        var tone: PageTone?
+        var at = 1.0
+    }
+
+    private struct Fill: View, Animatable {
+        let from, to: PageTone
+        let start, end: Double
+        var at: Double
+        let screen: Screen
+        var animatableData: Double {
+            get { at }
+            set { at = newValue }
+        }
+
+        var body: some View {
+            let tone = from.toward(to, end > start ? (at - start) / (end - start) : 1)
+            let _ = (screen.tone, screen.at) = (tone, at)
+            Color(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? tone.dark : tone.light) })
+        }
+    }
+}
 #endif

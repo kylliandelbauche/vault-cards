@@ -180,6 +180,9 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
   comptent ensemble (`CardLaunch`). La note est enregistrée au départ de la carte : la suivante, déjà visible dessous pendant
   le geste, est utilisable tout de suite. « Moyen » fait partir la carte vers le haut. Elle passe derrière les
   boutons. Réponse fermée, la carte résiste et revient. « À trier » se lance pareil.
+- Quand la carte suivante a un autre tag, le fond change de couleur en 0,4 s « par la roue » (OKLCH, teinte par l'arc le
+  plus court) : du vert au rose il passe par le jaune, jamais par un gris. Une carte notée avant la fin repart de la
+  couleur affichée. Animations réduites : couleur finale tout de suite.
 - Réponse ouverte, « Voir la réponse » descend et les trois notes montent l'une après l'autre.
 - « 3 sur 23 » compte les cartes sorties de la file. Une carte notée « À revoir » y reste et n'avance pas ce compte.
 - ↶ annule la dernière note, jusqu'à la note suivante ou à la sortie de l'écran, bilan compris. Pendant ce temps, la

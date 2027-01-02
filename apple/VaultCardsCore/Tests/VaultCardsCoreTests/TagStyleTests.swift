@@ -205,3 +205,49 @@ final class LiveSessionTests: XCTestCase {
         XCTAssertEqual(after[0].state, stateFromReviews([reviews[0]]))
     }
 }
+
+final class ColorWheelTests: XCTestCase {
+    private let green = RGB(0x6FD6B4), pink = RGB(0xFF9DB0), neutral = RGB(0xECEEF2)
+
+    func testMiddleGoesThroughTheWheelBothWays() {
+        let middles: [(UInt32, UInt32, String)] = [
+            (0x6FD6B4, 0xFF9DB0, "#DCBB63"), (0x7FA2FF, 0xFFC27A, "#F798C8"), (0xC6A6FF, 0x6FD6B4, "#67C8FD"),
+            (0xD3D7DF, 0xFFC27A, "#EECDA7"), (0xECEEF2, 0x7FA2FF, "#B4C9FB")
+        ]
+        for (a, b, middle) in middles {
+            XCTAssertEqual(RGB(a).wheel(to: RGB(b), 0.5).hex, middle)
+            XCTAssertEqual(RGB(b).wheel(to: RGB(a), 0.5).hex, middle)
+        }
+    }
+
+    func testEndsAreTheExactColors() {
+        XCTAssertEqual(green.wheel(to: pink, 0), green)
+        XCTAssertEqual(green.wheel(to: pink, 1), pink)
+        // Un ressort peut dépasser un peu.
+        XCTAssertEqual(green.wheel(to: pink, 1.02), pink)
+        XCTAssertEqual(PageTone(tag: green).toward(PageTone(tag: pink), 1), PageTone(tag: pink))
+    }
+
+    func testDarkPageKeepsTheTagHueFromAndToNeutral() {
+        let (tag, none) = (PageTone(tag: green), PageTone(neutral: neutral))
+        XCTAssertEqual(none.dark, PageTone.night)
+        XCTAssertEqual(tag.dark, PageTone.night.mix(green, 0.24))
+        for middle in [tag.toward(none, 0.5), none.toward(tag, 0.5)] {
+            XCTAssertEqual(middle.dark.hex, PageTone.night.mix(green, 0.12).hex)
+        }
+    }
+
+    func testTextStaysReadableAllTheWay() {
+        let tags: [TagColor] = [.blue, .pink, .green, .orange, .purple, .gray]
+        let tones = tags.map { PageTone(tag: TagTint($0).base) } + [PageTone(neutral: neutral)]
+        for a in tones {
+            for b in tones {
+                for step in 0...20 {
+                    let tone = a.toward(b, Double(step) / 20)
+                    XCTAssertGreaterThan(tone.light.contrast(with: RGB(0x0D0D0F)), 7)
+                    XCTAssertGreaterThan(tone.dark.contrast(with: RGB(0xFFFFFF)), 7)
+                }
+            }
+        }
+    }
+}
