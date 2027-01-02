@@ -34,7 +34,7 @@ struct SettingsSheet: View {
     @ViewBuilder private func page(_ route: AIRoute) -> some View {
         switch route {
         case .settings: SettingsHome()
-        case .sync: SyncView()
+        case .sync: SyncPage()
         case .ai: AIPage(path: $path)
         case .add: AIAddPage()
         case .key(let service): AIKeyPage(service: service) { replaced in
@@ -79,7 +79,7 @@ extension SettingsPage where Footer == EmptyView {
 }
 
 /// Titre, lignes, puis une phrase d'aide.
-private struct SettingsGroup<Content: View>: View {
+struct SettingsGroup<Content: View>: View {
     var title: String?
     var note: String?
     @ViewBuilder let content: () -> Content
@@ -95,21 +95,22 @@ private struct SettingsGroup<Content: View>: View {
 }
 
 /// Ligne de 60 d'une liste groupée.
-private struct SettingsRow<Accessory: View>: View {
+struct SettingsRow<Accessory: View>: View {
     let title: String
     var icon: String?
     var value: String?
+    var valueColor = Strata.muted
     @ViewBuilder let accessory: () -> Accessory
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s))
         HStack(spacing: Space.m) {
-            if let icon { Image(systemName: icon).font(.headline).frame(width: 24).accessibilityHidden(true) }
+            if let icon { Image(systemName: icon).font(.headline).frame(minWidth: 24).accessibilityHidden(true) }
             line {
                 Text(title).font(.headline).multilineTextAlignment(.leading).layoutPriority(1)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: Space.s) }
-                if let value { Text(value).font(.subheadline).foregroundStyle(Strata.muted).lineLimit(1).truncationMode(.middle) }
+                if let value { Text(value).font(.subheadline).foregroundStyle(valueColor).lineLimit(1).truncationMode(.middle) }
             }
             if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             accessory()
@@ -120,7 +121,7 @@ private struct SettingsRow<Accessory: View>: View {
     }
 }
 
-private struct RowDivider: View {
+struct RowDivider: View {
     var body: some View { Divider().padding(.leading, 18) }
 }
 
@@ -133,7 +134,7 @@ private struct SettingsHome: View {
             RowGroup {
                 NavigationLink(value: AIRoute.sync) {
                     SettingsRow(title: "Synchro", icon: "arrow.triangle.2.circlepath",
-                                value: sync.error != nil || sync.needsUpdate ? "À vérifier" : sync.folderName ?? "Aucun dossier") { Chevron() }
+                                value: sync.needsAttention ? "À vérifier" : sync.folderName ?? "Aucun dossier") { Chevron() }
                 }
                 RowDivider()
                 NavigationLink(value: AIRoute.ai) { SettingsRow(title: "IA", icon: "cpu", value: choice) { Chevron() } }
@@ -177,6 +178,7 @@ private struct AIPage: View {
             }
         }
         .buttonStyle(PressStyle())
+        .overlay(alignment: .bottom) { NoticeBubble() }
         .onAppear { ai.refresh() }
         .sheet(isPresented: $explaining) {
             AppleAIHelp {
@@ -348,6 +350,7 @@ private struct AIServicePage: View {
     let deleted: () -> Void
 
     @Environment(AISettings.self) private var ai
+    @Environment(Notices.self) private var notices
     @State private var deleting = false
 
     var body: some View {
@@ -387,14 +390,15 @@ private struct AIServicePage: View {
             }
         }
         .overlay(alignment: .bottom) { NoticeBubble() }
-        .alert("Supprimer la clé de cet appareil ?", isPresented: $deleting) {
+        .alert("Supprimer la clé de \(service.name) ?", isPresented: $deleting) {
             Button("Annuler", role: .cancel) {}
             Button("Supprimer la clé", role: .destructive) {
                 ai.delete(service)
                 deleted()
+                notices.show("Clé de \(service.name) supprimée")
             }
         } message: {
-            Text("\(service.name) ne pourra plus créer de cartes jusqu'à ce que tu en mettes une autre.")
+            Text("\(service.name) ne créera plus de cartes. Celles que tu as déjà restent. Pour réutiliser \(service.name), tu devras recoller ta clé.")
         }
     }
 }

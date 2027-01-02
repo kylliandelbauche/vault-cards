@@ -5,7 +5,9 @@ import XCTest
 final class PhoneFlowTests: XCTestCase {
     private let app = XCUIApplication()
 
-    private func launch(_ arguments: String...) {
+    private func launch(_ arguments: String...) { launch(arguments) }
+
+    private func launch(_ arguments: [String]) {
         continueAfterFailure = false
         app.launchArguments = arguments
         app.launch()
@@ -488,6 +490,79 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertFalse(tagRow("Histoire").isSelected)
         tap("Terminé")
         XCTAssertTrue(app.buttons["Retirer Bac"].waitForExistence(timeout: 5))
+    }
+
+    private func openSync(_ arguments: String...) {
+        launch(["-demo"] + arguments)
+        tap("Réglages")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Synchro, '")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Synchro"].waitForExistence(timeout: 5))
+    }
+
+    func testSyncWithoutAFolderInvitesToChooseOne() {
+        openSync()
+        see("Retrouve tes cartes sur tous tes appareils")
+        see("Sans dossier, tes cartes restent sur cet iPhone.")
+        XCTAssertTrue(app.buttons["Choisir un dossier"].isHittable)
+        XCTAssertFalse(app.buttons["Changer de dossier"].exists)
+    }
+
+    func testForcingASyncMovesNothing() {
+        openSync("-demo-sync=ok")
+        see("Dossier, Vault Cards")
+        let button = app.buttons["Synchroniser maintenant"], row = app.buttons["Changer de dossier"]
+        let place = button.frame, line = row.frame
+        button.tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertEqual(button.frame, place)
+        XCTAssertEqual(row.frame, line)
+        see("Dernière synchro, À l'instant")
+    }
+
+    func testEachSyncProblemShowsInTheBubble() {
+        for (state, message, button) in [
+            ("missing", "Dossier introuvable. Tes cartes restent sur cet iPhone.", "Choisir le dossier"),
+            ("unreachable", "Dossier pas accessible pour l'instant.", "Réessayer"),
+            ("update", "Mets l'app à jour pour recevoir tous les changements.", "Synchroniser maintenant"),
+        ] {
+            openSync("-demo-sync=\(state)")
+            let action = app.buttons[button]
+            XCTAssertTrue(action.waitForExistence(timeout: 5), state)
+            XCTAssertLessThanOrEqual(bubble(message).frame.maxY, action.frame.minY, state)
+            see(state == "missing" ? "Dossier, Introuvable" : "Dossier, Vault Cards")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.buttons["Synchro, À vérifier"].waitForExistence(timeout: 5), state)
+        }
+    }
+
+    func testUnreadChangesOpenThenGoAway() {
+        openSync("-demo-sync=damaged")
+        let message = app.buttons["2 changements n'ont pas pu être lus."]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        message.tap()
+        see("Changements pas lus")
+        tap("J'ai compris")
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Synchro, Vault Cards"].waitForExistence(timeout: 5))
+    }
+
+    func testDeletingAKeyAsksFirstAndSaysSo() {
+        launch("-demo", "-demo-key")
+        tap("Réglages")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'IA, '")).firstMatch.tap()
+        tap("Réglages de GPT")
+        tap("Supprimer la clé")
+        let alert = app.alerts["Supprimer la clé de GPT ?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Annuler"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        tap("Supprimer la clé")
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Supprimer la clé"].tap()
+        see("Clé de GPT supprimée")
+        XCTAssertTrue(app.navigationBars["IA"].exists)
+        XCTAssertFalse(app.buttons["Réglages de GPT"].exists)
     }
 
     private func bubble(_ text: String) -> XCUIElement {

@@ -199,24 +199,28 @@ struct RoundButton: View {
 /// Bouton principal, un seul par écran. Jamais grisé : s'il manque quelque chose, l'écran le dit au toucher (`ErrorBubble`).
 struct InkButton: View {
     let title: String
+    var icon: String?
     var busy = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { InkLabel(title: title, busy: busy) }.buttonStyle(PressStyle())
+        Button(action: action) { InkLabel(title: title, icon: icon, busy: busy) }.buttonStyle(PressStyle())
     }
 }
 
 /// Aspect du bouton principal, aussi pour un lien vers une autre page.
 struct InkLabel: View {
     let title: String
+    var icon: String?
     var busy = false
 
     var body: some View {
         HStack(spacing: Space.s) {
-            if busy { ProgressView().tint(Strata.onInk) }
+            if busy { ProgressView().tint(Strata.onInk) } else if let icon { Image(systemName: icon).font(.headline).accessibilityHidden(true) }
             Text(title).font(.headline).multilineTextAlignment(.center)
         }
+        // Un nouveau texte remplace l'ancien d'un coup : en fondu, les deux se superposent.
+        .animation(nil, value: title)
         .foregroundStyle(Strata.onInk)
         .padding(.horizontal, Space.l)
         .frame(maxWidth: .infinity, minHeight: 54)
@@ -320,15 +324,15 @@ struct SearchField: View {
 /// Message d'erreur flottant, 12 points au-dessus du bouton et de ce qui y est collé : rien ne se décale ni ne se cache.
 struct ErrorBubble: ViewModifier {
     let text: String?
+    /// La bulle se touche pour en savoir plus.
+    var open: (() -> Void)?
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let text {
-                Label(text, systemImage: "exclamationmark.circle").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Strata.error)
-                    .padding(.horizontal, Space.l).frame(minHeight: 44)
-                    .raised(Capsule())
-                    .fixedSize()
+                bubble(text)
+                    // Un long message passe à la ligne au lieu de sortir de l'écran.
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(height: 0, alignment: .bottom)
                     .offset(y: -12)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -336,6 +340,21 @@ struct ErrorBubble: ViewModifier {
             }
         }
         .animation(.snappy, value: text)
+    }
+
+    @ViewBuilder private func bubble(_ text: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26)
+        let label = HStack(spacing: Space.m) {
+            Label(text, systemImage: "exclamationmark.circle").multilineTextAlignment(.leading)
+            if open != nil { Chevron() }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(Strata.error)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(minHeight: 44)
+        .raised(shape)
+        // Au-delà, la bulle cacherait la page.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        if let open { Button(action: open) { label }.buttonStyle(PressStyle()) } else { label }
     }
 }
 

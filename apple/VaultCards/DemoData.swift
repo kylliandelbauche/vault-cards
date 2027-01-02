@@ -24,8 +24,29 @@ enum DemoData {
         let name = "vaultcards.demo"
         let defaults = UserDefaults(suiteName: name)!
         if !keeps { defaults.removePersistentDomain(forName: name) }
+        if let state = option("demo-sync") { prepareFolder(state, defaults) }
         return defaults
     }()
+
+    /// `-demo-sync=ok|missing|unreachable|update|damaged` : vrai dossier de synchro, vide et jetable, dans cet état.
+    private static func prepareFolder(_ state: String, _ defaults: UserDefaults) {
+        let files = FileManager.default, parent = files.temporaryDirectory.appending(path: "demo-sync-\(UUID().uuidString)")
+        let folder = parent.appending(path: "Vault Cards"), other = folder.appending(path: "VaultCards/devices/aaaaaaaa-0000-4000-8000-000000000001")
+        try? files.createDirectory(at: other, withIntermediateDirectories: true)
+        #if os(iOS)
+        defaults.set(try? folder.bookmarkData(options: .minimalBookmark), forKey: "syncBookmark")
+        #else
+        defaults.set(try? folder.bookmarkData(options: .withSecurityScope), forKey: "syncBookmark")
+        #endif
+        defaults.set(Date.now.addingTimeInterval(-86_400).timeIntervalSince1970, forKey: "syncLastDate")
+        switch state {
+        case "missing": try? files.removeItem(at: folder)
+        case "unreachable": try? files.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path(percentEncoded: false))
+        case "update": try? Data(#"{"format":"vault-cards","version":99}"#.utf8).write(to: folder.appending(path: "VaultCards/format.json"))
+        case "damaged": try? Data("ligne abîmée\nautre ligne abîmée\n".utf8).write(to: other.appending(path: "cards.jsonl"))
+        default: break
+        }
+    }
 
     /// Valeur d'un argument « -nom=valeur ».
     static func option(_ name: String) -> String? {

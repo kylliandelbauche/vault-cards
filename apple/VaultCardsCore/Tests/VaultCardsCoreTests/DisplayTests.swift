@@ -32,3 +32,22 @@ final class DisplayTests: XCTestCase {
         XCTAssertEqual([t.again, t.hard, t.good, t.total], [1, 1, 2, 4])
     }
 }
+
+final class SyncDateTests: XCTestCase {
+    func testLabelFollowsTheDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Brussels"))
+        func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+        }
+        let now = at(2027, 1, 2, 9, 41)
+        func label(_ date: Date) -> String { syncDateLabel(date, now: now, calendar: calendar) }
+        XCTAssertEqual(label(now.addingTimeInterval(-59)), "À l'instant")
+        XCTAssertEqual(label(now.addingTimeInterval(-60)), "Aujourd'hui, 9:40")
+        // Hier se compte en jours du calendrier, pas en 24 heures.
+        XCTAssertEqual(label(at(2027, 1, 1, 23, 59)), "Hier, 23:59")
+        XCTAssertEqual(label(at(2027, 1, 1, 0, 5)), "Hier, 0:05")
+        XCTAssertEqual(label(at(2026, 12, 31, 21, 12)), "31 décembre 2026, 21:12")
+        XCTAssertEqual(syncDateLabel(at(2027, 1, 2, 9, 41), now: at(2027, 3, 4, 8, 0), calendar: calendar), "2 janvier, 9:41")
+    }
+}
