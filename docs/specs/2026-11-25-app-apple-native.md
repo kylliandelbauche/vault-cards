@@ -114,7 +114,7 @@ révisions comptent, rien n'est perdu.
 ### Règles de lecture robustes
 
 - Une dernière ligne incomplète (fichier en cours de téléchargement) est ignorée jusqu'à la prochaine lecture.
-- Ligne illisible ou champ inattendu : ligne ignorée et signalée dans l'écran de synchro, jamais de plantage.
+- Ligne illisible ou champ inattendu : ligne ignorée et signalée dans l'écran de synchro jusqu'à ce que l'utilisateur l'ait vue, jamais de plantage.
 - Champs inconnus ignorés (ajouts compatibles). `v` supérieur à celui que l'app connaît, ou `format.json` en version
   supérieure : synchro arrêtée avec un message « Mettez l'app à jour ».
 - Fichier qui ne suit pas les noms ci-dessus (ex. copie de conflit du cloud) : ignoré.
@@ -164,6 +164,11 @@ Choisie par l'utilisateur. Le Mac garde ses écrans, décrits plus bas (dossier 
 
 - **Deux onglets**, « Réviser » et « Cartes ». « + », détaché de la barre, ouvre « Nouvelle carte ». Synchro et clé IA
   sont dans la feuille Réglages, ouverte par la roue dentée ; un point rouge y signale un problème de synchro.
+- **Synchro** : on choisit le dossier une fois, puis tout est automatique ; un bouton permet de forcer. Un problème s'affiche
+  dans la bulle d'erreur, au-dessus du bouton, sans rien déplacer, et la ligne des Réglages dit « À vérifier ». Ordre : dossier
+  introuvable, dossier pas accessible, app à mettre à jour, changements pas lus (la bulle ouvre la liste).
+- Un dossier supprimé, même encore dans « Supprimés récemment », est « Introuvable » : la synchro n'y écrit pas et ne le recrée pas.
+- **Supprimer une clé** demande une confirmation. Les cartes restent, seule la clé part.
 - **Style** : le fond prend la couleur du tag principal, gris clair sans tag. Le contenu est posé en couches opaques,
   chacune glissée sous la précédente. Le verre est réservé à la barre d'onglets et aux boutons flottants. Un défilement
   s'efface du côté où il reste du contenu. Valeurs dans `Strata.swift`.

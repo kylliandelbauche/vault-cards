@@ -61,6 +61,8 @@ public struct SyncOutput: Equatable, Sendable {
     public var offsets: [String: Int] = [:]
     /// Lignes ou fichiers ignorés, à montrer dans l'écran de synchro.
     public var problems: [String] = []
+    /// Parmi `problems`, les lignes passées pour de bon : la synchro suivante ne les signale plus, à garder jusqu'à la lecture.
+    public var skipped: [String] = []
     /// Dossier ou ligne écrits par une version plus récente de l'app : « Mettez l'app à jour ».
     public var needsUpdate = false
     /// Les changements en attente ont été écrits dans le journal de l'appareil.
@@ -167,8 +169,9 @@ public enum FolderSync {
                     continue
                 }
                 for case .unreadable(let line, let reason) in errors {
-                    out.problems.append("\(label), \(name), ligne \(line) : \(reason).")
+                    out.skipped.append("\(label), \(name), ligne \(line) : \(reason).")
                 }
+                out.problems += out.skipped.suffix(errors.count)
                 out.offsets[path] = offset + consumed
             } catch {
                 out.problems.append("\(label), \(name) : fichier illisible pour l'instant.")

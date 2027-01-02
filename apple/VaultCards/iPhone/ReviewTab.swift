@@ -181,7 +181,7 @@ struct ReviewTab: View {
             }
             .transition(tally.total > 0 && !reduceMotion ? .identity : .opacity)
         } else {
-            Welcome(create: create, restore: sync.folderName == nil ? { showingSettings = true } : nil)
+            Welcome(create: create, restore: !sync.hasFolder ? { showingSettings = true } : nil)
         }
     }
 
@@ -225,7 +225,7 @@ struct ReviewTab: View {
             }
             RoundButton("Réglages", "gearshape") { showingSettings = true }
                 .overlay(alignment: .topTrailing) {
-                    if sync.error != nil || sync.needsUpdate {
+                    if sync.needsAttention {
                         Circle().fill(.red).frame(width: 12, height: 12).accessibilityLabel("Problème de synchro")
                     }
                 }

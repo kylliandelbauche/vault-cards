@@ -13,14 +13,45 @@ import UIKit
 final class SyncService {
     private(set) var folderName: String?
     private(set) var lastSync: Date?
-    private(set) var problems: [String] = []
+    /// Changements pas lus : lignes abîmées, gardées jusqu'à ce que l'utilisateur les ait vues, et fichiers à relire.
+    var problems: [String] { skipped + unread }
+    private var skipped: [String] { didSet { defaults.set(skipped, forKey: Key.skipped) } }
+    private var unread: [String] = []
     private(set) var needsUpdate = false
-    private(set) var error: String?
+    private(set) var trouble: Trouble?
+    /// Un dossier a été choisi, même s'il est introuvable pour l'instant.
+    private(set) var hasFolder: Bool
+    var error: String? { trouble?.message }
+    var needsAttention: Bool { trouble != nil || needsUpdate || !problems.isEmpty }
+
+    enum Trouble: Error, Equatable {
+        /// Dossier supprimé : en choisir un autre.
+        case missing
+        /// Dossier d'une autre app : en choisir un autre.
+        case foreign
+        /// Le fournisseur de fichiers ne répond pas : la prochaine synchro réessaie.
+        case unreachable
+        case refused, storage
+
+        var message: String {
+            switch self {
+            case .missing: "Dossier introuvable. Tes cartes restent sur cet appareil."
+            case .foreign: "Ce dossier sert à une autre app."
+            case .unreachable: "Dossier pas accessible pour l'instant."
+            case .refused: "Impossible de garder l'accès à ce dossier."
+            case .storage: "Synchro impossible. Vérifie l'espace libre de l'appareil."
+            }
+        }
+
+        var needsFolder: Bool { self == .missing || self == .foreign }
+    }
     private(set) var isSyncing = false
     /// Révision que l'utilisateur peut encore annuler. Les journaux sont en ajout seul : elle n'y est écrite qu'après.
     var heldReview: String?
     /// Une synchro demandée pendant une autre : relancée juste après.
     private var again = false
+    /// Augmente à chaque choix de dossier : le résultat d'une synchro de l'ancien dossier est ignoré.
+    private var choice = 0
     /// Surveillance du dossier (changements des autres appareils), active tant que l'app est au premier plan.
     private var watcher: SyncFolderWatcher?
     private var watching = false
@@ -29,7 +60,7 @@ final class SyncService {
 
     private let defaults: UserDefaults
     private enum Key {
-        static let bookmark = "syncBookmark", offsets = "syncOffsets", lastSync = "syncLastDate"
+        static let bookmark = "syncBookmark", offsets = "syncOffsets", lastSync = "syncLastDate", skipped = "syncSkipped"
     }
 
     #if os(macOS)
@@ -42,6 +73,8 @@ final class SyncService {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        skipped = defaults.stringArray(forKey: Key.skipped) ?? []
+        hasFolder = defaults.data(forKey: Key.bookmark) != nil
         folderName = folderURL()?.lastPathComponent
         let last = defaults.double(forKey: Key.lastSync)
         lastSync = last > 0 ? Date(timeIntervalSince1970: last) : nil
@@ -55,7 +88,7 @@ final class SyncService {
             defaults.set(try url.bookmarkData(options: createOptions, includingResourceValuesForKeys: nil, relativeTo: nil),
                          forKey: Key.bookmark)
         } catch {
-            self.error = "Impossible de garder l'accès à ce dossier."
+            trouble = .refused
             return
         }
         defaults.removeObject(forKey: Key.offsets)
@@ -64,11 +97,14 @@ final class SyncService {
         for review in (try? context.fetch(FetchDescriptor<StoredReview>())) ?? [] { review.journaled = false }
         for tag in (try? context.fetch(FetchDescriptor<StoredTag>())) ?? [] { tag.journaled = false }
         try? context.save()
+        choice += 1
+        hasFolder = true
         folderName = url.lastPathComponent
         lastSync = nil
-        problems = []
+        skipped = []
+        unread = []
         needsUpdate = false
-        error = nil
+        trouble = nil
         if watching { watch(context) }
         soon(context)
     }
@@ -85,6 +121,9 @@ final class SyncService {
             Task { await notify() }
         }
     }
+
+    /// L'utilisateur a vu les lignes abîmées : elles ne sont plus signalées.
+    func forgetSkipped() { skipped = [] }
 
     func unwatch() {
         watching = false
@@ -114,21 +153,22 @@ final class SyncService {
             again = true
             return
         }
-        guard let url = folderURL() else { return }
         isSyncing = true
         repeat {
             again = false
+            guard let url = folderURL() else { continue }
+            folderName = url.lastPathComponent
             do {
                 try await run(url, context)
             } catch {
-                self.error = "Impossible de synchroniser la base locale. Vérifie l’espace disponible et réessaie."
+                trouble = .storage
             }
         } while again
         isSyncing = false
     }
 
     private func run(_ url: URL, _ context: ModelContext) async throws {
-        let me = Device.id
+        let me = Device.id, current = choice
         let pendingCards = try context.fetch(FetchDescriptor<StoredCard>(predicate: #Predicate { $0.journaled == false }))
         let pendingReviews = try context.fetch(FetchDescriptor<StoredReview>(predicate: #Predicate { $0.journaled == false }))
             .filter { $0.id != heldReview }
@@ -145,15 +185,18 @@ final class SyncService {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             return Result {
+                try Self.check(url)
                 let folder = FileSyncFolder(root: url.appending(path: SyncFormat.rootFolder))
                 try folder.makeDirectory("")
                 return try FolderSync.run(folder, input)
             }
         }.value
 
+        // Dossier changé entre-temps : rien n'est noté comme écrit, la synchro du nouveau dossier suit.
+        guard current == choice else { return }
         switch result {
         case .failure(let e):
-            error = (e as? LocalizedError)?.errorDescription ?? "Dossier inaccessible pour l'instant. Réessaie plus tard."
+            trouble = e as? Trouble ?? (e as? SyncError == .foreignFolder ? .foreign : .unreachable)
         case .success(let out):
             if out.wrotePending {
                 // Une carte modifiée pendant la synchro garde son changement en attente.
@@ -166,8 +209,10 @@ final class SyncService {
             if context.hasChanges { try context.save() }
             defaults.set(out.offsets, forKey: Key.offsets)
             needsUpdate = out.needsUpdate
-            problems = out.problems
-            error = nil
+            // Au plus 100 : un fichier entièrement abîmé ne remplit pas les réglages.
+            if !out.skipped.isEmpty { skipped = Array((skipped + out.skipped.filter { !skipped.contains($0) }).prefix(100)) }
+            unread = out.problems.filter { !out.skipped.contains($0) }
+            trouble = nil
             let now = Date.now
             lastSync = now
             defaults.set(now.timeIntervalSince1970, forKey: Key.lastSync)
@@ -229,13 +274,23 @@ final class SyncService {
         }
     }
 
+    /// Un dossier supprimé ne doit pas être recréé par la synchro, ni suivi dans la corbeille.
+    private nonisolated static func check(_ url: URL) throws {
+        if url.pathComponents.contains(".Trash") { throw Trouble.missing }
+        do {
+            _ = try url.checkResourceIsReachable()
+        } catch let e as CocoaError where e.code == .fileReadNoSuchFile || e.code == .fileNoSuchFile {
+            throw Trouble.missing
+        }
+    }
+
     /// Dossier gardé, ou nil. Un bookmark périmé est recréé.
     private func folderURL() -> URL? {
         guard let data = defaults.data(forKey: Key.bookmark) else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, options: resolveOptions, relativeTo: nil,
                                  bookmarkDataIsStale: &stale) else {
-            error = "Le dossier de synchro est introuvable. Choisis-le à nouveau."
+            trouble = .missing
             return nil
         }
         if stale {

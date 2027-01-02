@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -32,6 +33,8 @@ struct SyncView: View {
             }
         }
         .navigationTitle("Synchro")
+        // Lignes vues : elles ne reviennent pas à la prochaine ouverture.
+        .onDisappear { sync.forgetSkipped() }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { sync.choose(url, context: context) }
         }
@@ -84,3 +87,4 @@ struct SyncView: View {
             .modifier(PrimaryStyle(prominent: false))
     }
 }
+#endif

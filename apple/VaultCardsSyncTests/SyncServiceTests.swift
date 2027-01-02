@@ -128,6 +128,107 @@ final class SyncServiceTests: XCTestCase {
         XCTAssertTrue(review.journaled)
     }
 
+    /// Dossier de synchro jetable, déjà choisi, et une base en mémoire avec une carte à écrire.
+    @MainActor
+    private func prepare() throws -> (folder: URL, defaults: UserDefaults, context: ModelContext) {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let folder = root.appending(path: "Partage")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(try folder.bookmarkData(options: .withSecurityScope), forKey: "syncBookmark")
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        let config = ModelConfiguration(schema: LocalStore.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let context = ModelContext(try ModelContainer(for: LocalStore.schema, configurations: [config]))
+        context.insert(StoredCard(Card(id: UUID().uuidString.lowercased(), source: .manual, front: "Question", back: "Réponse",
+                                       tags: [], createdAt: Date.now.millis)))
+        try context.save()
+        return (folder, defaults, context)
+    }
+
+    @MainActor
+    func testDeletedFolderIsReportedAndNeverRecreated() async throws {
+        let (folder, defaults, context) = try prepare()
+        let service = SyncService(defaults: defaults)
+        try FileManager.default.removeItem(at: folder)
+        await service.sync(context)
+        XCTAssertEqual(service.trouble, .missing)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredCard>()).map(\.journaled), [false])
+        // Après un redémarrage, ce n'est pas un premier lancement.
+        let restarted = SyncService(defaults: defaults)
+        XCTAssertTrue(restarted.hasFolder)
+        XCTAssertEqual(restarted.trouble, .missing)
+    }
+
+    @MainActor
+    func testFolderInTheTrashIsMissingAndLeftAlone() async throws {
+        let (folder, defaults, context) = try prepare()
+        let trash = folder.deletingLastPathComponent().appending(path: ".Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let moved = trash.appending(path: "Partage")
+        try FileManager.default.moveItem(at: folder, to: moved)
+        let service = SyncService(defaults: defaults)
+        await service.sync(context)
+        XCTAssertEqual(service.trouble, .missing)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: moved.path(percentEncoded: false)), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+    }
+
+    @MainActor
+    func testUnreachableFolderKeepsItsNameAndRecovers() async throws {
+        let (folder, defaults, context) = try prepare()
+        let path = folder.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path)
+        let service = SyncService(defaults: defaults)
+        await service.sync(context)
+        XCTAssertEqual(service.trouble, .unreachable)
+        XCTAssertEqual(service.folderName, "Partage")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+        await service.sync(context)
+        XCTAssertNil(service.trouble)
+        XCTAssertFalse(service.needsAttention)
+    }
+
+    @MainActor
+    func testUnreadLinesStayUntilSeen() async throws {
+        let (folder, defaults, context) = try prepare()
+        let device = folder.appending(path: "VaultCards/devices/\(UUID().uuidString.lowercased())")
+        try FileManager.default.createDirectory(at: device, withIntermediateDirectories: true)
+        try Data("abîmé\nabîmé aussi\n".utf8).write(to: device.appending(path: "cards.jsonl"))
+        let service = SyncService(defaults: defaults)
+        await service.sync(context)
+        // La synchro suivante ne relit pas ces lignes : elles restent signalées, même après un redémarrage.
+        await service.sync(context)
+        XCTAssertEqual(service.problems.count, 2)
+        let restarted = SyncService(defaults: defaults)
+        XCTAssertEqual(restarted.problems.count, 2)
+        XCTAssertTrue(restarted.needsAttention)
+        restarted.forgetSkipped()
+        XCTAssertFalse(restarted.needsAttention)
+        XCTAssertEqual(SyncService(defaults: defaults).problems, [])
+    }
+
+    @MainActor
+    func testChangingFolderDuringASyncWritesEverythingInTheNewOne() async throws {
+        let (folder, defaults, context) = try prepare()
+        let other = folder.deletingLastPathComponent().appending(path: "Autre")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let service = SyncService(defaults: defaults)
+        let first = Task { await service.sync(context) }
+        while !service.isSyncing { await Task.yield() }
+        service.choose(other, context: context)
+        await first.value
+        while service.isSyncing { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(service.folderName, "Autre")
+        let journal = other.appending(path: "VaultCards/devices/\(Device.id)/cards.jsonl")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path(percentEncoded: false)))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<StoredCard>()).map(\.journaled), [true])
+    }
+
     private static func publish(to folder: URL, device: String, number: Int) async throws {
         let files = FileSyncFolder(root: folder.appending(path: SyncFormat.rootFolder))
         try files.makeDirectory("")
